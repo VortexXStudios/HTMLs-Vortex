@@ -1,0 +1,2345 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#24212b">
+<title>Glitch Lab: Pokémon Red emulator + mod menu</title>
+<style>:root {
+  --bg: #24212b;          /* SNES console shadow plum */
+  --panel: #312d3a;
+  --panel-2: #3b3646;
+  --line: #4b4558;
+  --ink: #eeeaf4;
+  --ink-dim: #a9a2b6;
+  --lav: #a693e6;         /* Super Game Boy lavender */
+  --lav-deep: #6f5cc0;
+  --gb: #9bbc0f;          /* original DMG screen green, used only for the "original" palette chip */
+  --ok: #78d39a;
+  --warn: #f3bb55;
+  --bad: #f2667a;
+  --r-lg: 14px; --r-sm: 7px;
+  --mono: "Roboto Mono", "Cousine", ui-monospace, Menlo, Consolas, monospace;
+  --ui: "Roboto", "Noto Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); font: 14px/1.45 var(--ui); }
+body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+input, textarea, select { -webkit-user-select: text; user-select: text; }
+#screen { touch-action: none; -webkit-user-drag: none; }
+#touch { touch-action: none; }
+#touch button.down { background: var(--lav-deep); border-color: var(--lav); }
+button, select, input { font: inherit; color: inherit; }
+button { background: var(--panel-2); border: 1px solid var(--line); border-radius: var(--r-sm); padding: 6px 11px; cursor: pointer; }
+button:hover { border-color: var(--lav); }
+button.primary { background: var(--lav-deep); border-color: var(--lav); color: #fff; }
+button.ghost { background: transparent; }
+button:focus-visible, select:focus-visible, input:focus-visible, [tabindex]:focus-visible { outline: 2px solid var(--lav); outline-offset: 2px; }
+button[disabled] { opacity: .45; cursor: default; }
+select, input[type=text], input[type=number] { background: #2a2632; border: 1px solid var(--line); border-radius: var(--r-sm); padding: 5px 7px; min-width: 0; }
+input[type=number] { width: 76px; }
+.mono { font-family: var(--mono); }
+.dim { color: var(--ink-dim); }
+.row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.stack { display: grid; gap: 10px; }
+h2 { font-size: 15px; margin: 0 0 6px; font-weight: 600; letter-spacing: .01em; }
+h3 { font-size: 13px; margin: 14px 0 6px; font-weight: 600; color: var(--ink-dim); }
+p { margin: 0 0 8px; }
+label.chk { display: flex; gap: 8px; align-items: flex-start; cursor: pointer; }
+label.chk input { margin-top: 3px; accent-color: var(--lav); }
+
+/* ---------- layout ---------- */
+#app { display: grid; grid-template-columns: minmax(320px, 1fr) minmax(360px, 520px); height: 100vh; }
+#stage { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+#screenWrap { flex: 1; display: grid; place-items: center; min-height: 0; padding: 14px; position: relative; }
+#screen { image-rendering: pixelated; image-rendering: crisp-edges; background: #000; max-width: 100%; max-height: 100%; aspect-ratio: 256 / 224; width: auto; height: 100%; border-radius: 6px; box-shadow: 0 0 0 1px #000, 0 18px 40px #0007; }
+#screen.noborder { aspect-ratio: 160 / 144; }
+#bar { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; padding: 8px 14px 12px; border-top: 1px solid var(--line); background: #2a2632; }
+#bar .sep { width: 1px; height: 22px; background: var(--line); margin: 0 4px; }
+#speedLabel { min-width: 42px; text-align: center; }
+#side { background: var(--panel); border-left: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; }
+#tabs { display: flex; flex-wrap: wrap; gap: 2px; padding: 8px 8px 0; border-bottom: 1px solid var(--line); }
+#tabs button { border: 0; border-radius: 8px 8px 0 0; background: transparent; padding: 7px 10px; color: var(--ink-dim); }
+#tabs button[aria-selected=true] { background: var(--panel-2); color: var(--ink); box-shadow: inset 0 -2px 0 var(--lav); }
+#pane { flex: 1; overflow: auto; padding: 14px; background: var(--panel-2); }
+#logbar { border-top: 1px solid var(--line); max-height: 96px; overflow: auto; font-size: 12px; padding: 6px 10px; background: #2a2632; }
+#logbar div { padding: 1px 0; }
+.k-fix { color: var(--ok); } .k-freeze { color: var(--bad); } .k-warn { color: var(--warn); } .k-spawn { color: var(--lav); }
+
+/* ---------- start screen ---------- */
+#start { position: fixed; inset: 0; display: grid; place-items: center; background: radial-gradient(1200px 600px at 30% 20%, #3a3250, var(--bg)); z-index: 20; padding: 20px; }
+#start .card { max-width: 560px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-lg); padding: 28px; }
+#start h1 { font-size: 30px; margin: 0 0 4px; letter-spacing: -.01em; }
+#start h1 small { display: block; font-size: 14px; color: var(--ink-dim); font-weight: 400; letter-spacing: 0; margin-top: 4px; }
+#drop { margin: 18px 0 12px; border: 2px dashed var(--line); border-radius: var(--r-lg); padding: 26px; text-align: center; cursor: pointer; }
+#drop.over { border-color: var(--lav); background: #3a3450; }
+.glitchword { font-family: var(--mono); color: var(--lav); position: relative; }
+
+/* ---------- freeze banner ---------- */
+#freeze { position: absolute; left: 50%; top: 18px; transform: translateX(-50%); background: #3a1f29; border: 1px solid var(--bad); border-radius: var(--r-lg); padding: 12px 14px; max-width: min(560px, 92%); display: none; z-index: 5; box-shadow: 0 12px 30px #0008; }
+#freeze.show { display: block; }
+#freeze b { color: var(--bad); }
+#toast { position: absolute; right: 18px; bottom: 18px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-sm); padding: 8px 12px; opacity: 0; transition: opacity .2s; pointer-events: none; }
+#toast.show { opacity: 1; }
+
+/* ---------- touch pad ---------- */
+#touch { display: none; position: absolute; inset: auto 0 0 0; padding: 10px 16px 16px; justify-content: space-between; align-items: flex-end; pointer-events: none; }
+#touch.show { display: flex; }
+#touch .dpad, #touch .ab, #touch .ss { pointer-events: auto; display: grid; gap: 4px; }
+#touch .dpad { grid-template: repeat(3, 46px) / repeat(3, 46px); }
+#touch .ab { grid-template-columns: 58px 58px; align-items: end; }
+#touch .ss { grid-auto-flow: column; gap: 10px; align-self: flex-end; }
+#touch button { background: #fff2; border-color: #fff3; backdrop-filter: blur(2px); touch-action: none; user-select: none; }
+#touch .ab button { height: 58px; border-radius: 50%; font-weight: 700; }
+#touch .ab button:first-child { margin-top: 22px; }
+
+/* ---------- mod panes ---------- */
+.mon { border: 1px solid var(--line); border-radius: var(--r-lg); padding: 10px; background: var(--panel); }
+.mon + .mon { margin-top: 8px; }
+.mon header { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 6px; }
+.mon header .name { font-weight: 600; }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 10px; }
+.grid4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.field { display: grid; gap: 2px; font-size: 12px; color: var(--ink-dim); }
+.field > * { color: var(--ink); font-size: 13px; }
+.pick { position: relative; }
+.pick input { width: 100%; }
+.pick .list { position: absolute; z-index: 10; left: 0; right: 0; top: 100%; max-height: 260px; overflow: auto; background: #2a2632; border: 1px solid var(--lav); border-radius: var(--r-sm); display: none; }
+.pick.open .list { display: block; }
+.pick .list div { padding: 4px 8px; cursor: pointer; white-space: nowrap; }
+.pick .list div:hover, .pick .list div.hi { background: var(--lav-deep); }
+
+/* Glitch Dex: the research board */
+#dexFilters { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
+#dexFilters button[aria-pressed=true] { background: var(--lav-deep); border-color: var(--lav); }
+#dexGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(54px, 1fr)); gap: 4px; }
+.cell { aspect-ratio: 1; border-radius: 6px; border: 1px solid var(--line); background: #2a2632; display: grid; place-content: center; text-align: center; cursor: pointer; font-family: var(--mono); font-size: 12px; line-height: 1.1; position: relative; padding: 2px; }
+.cell .nm { font-family: var(--ui); font-size: 9.5px; color: var(--ink-dim); max-width: 50px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.cell.fixed { border-color: var(--ok); box-shadow: inset 0 0 0 1px #78d39a55; }
+.cell.safe { border-color: #6b8cff99; }
+.cell.pick::after { content: ""; position: absolute; top: 3px; right: 3px; width: 6px; height: 6px; border-radius: 50%; background: var(--lav); }
+.cell.sel { outline: 2px solid var(--lav); }
+.legend { display: flex; gap: 12px; flex-wrap: wrap; font-size: 12px; color: var(--ink-dim); margin: 8px 0; }
+.legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; border: 1px solid; }
+#dexCard { margin-top: 12px; }
+.chip { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 12px; border: 1px solid var(--line); margin: 2px 4px 2px 0; }
+.chip.ok { border-color: var(--ok); color: var(--ok); } .chip.bad { border-color: var(--bad); color: var(--bad); } .chip.warn { border-color: var(--warn); color: var(--warn); }
+table.stats { border-collapse: collapse; font-family: var(--mono); font-size: 12px; }
+table.stats td { padding: 1px 10px 1px 0; }
+
+/* RAM viewer */
+#ram { font-family: var(--mono); font-size: 12px; line-height: 1.5; white-space: pre; }
+#ram span.b { cursor: pointer; padding: 0 1px; border-radius: 3px; }
+#ram span.b:hover { background: var(--lav-deep); }
+#ram span.ch { color: var(--warn); }
+.fixrow { border: 1px solid var(--line); border-radius: var(--r-lg); padding: 10px 12px; background: var(--panel); }
+.fixrow + .fixrow { margin-top: 8px; }
+.fixrow .count { font-family: var(--mono); color: var(--ok); font-size: 12px; }
+.slots { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; }
+.slot { border: 1px solid var(--line); border-radius: var(--r-lg); padding: 8px; background: var(--panel); }
+.slot canvas { width: 100%; image-rendering: pixelated; border-radius: 4px; background: #000; display: block; margin-bottom: 6px; aspect-ratio: 160/144; }
+kbd { font-family: var(--mono); font-size: 11px; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 0 5px; background: #2a2632; }
+
+@media (max-width: 900px) {
+  #app { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; height: auto; min-height: 100vh; }
+  #stage, #side, #pane { min-width: 0; }
+  html, body { overflow-x: hidden; }
+  #screen { height: auto; width: 100%; }
+  #side { border-left: 0; border-top: 1px solid var(--line); }
+  #pane { max-height: none; }
+}
+@media (max-width: 700px) {
+  #screenWrap { padding: 8px 8px 0; grid-template-columns: minmax(0, 1fr); }
+  #screen, #screen.noborder { width: 100%; height: auto; }
+  #touch.show { position: static; display: flex; width: 100%; gap: 6px; padding: 14px 2px 6px; pointer-events: auto; align-items: center; }
+  #touch .dpad { grid-template: repeat(3, 50px) / repeat(3, 50px); }
+  #touch .ab { grid-template-columns: 60px 60px; gap: 8px; }
+  #touch .ab button { height: 60px; font-size: 18px; padding: 0; }
+  #touch .dpad button { padding: 0; }
+  #touch .ss { flex-direction: column; grid-auto-flow: row; align-self: center; }
+  #touch button { background: var(--panel-2); border-color: var(--line); backdrop-filter: none; font-size: 16px; }
+  #touch .ss button { font-size: 13px; padding: 6px 12px; border-radius: 999px; }
+  #bar { gap: 6px; padding: 8px; }
+  #bar button { padding: 6px 9px; font-size: 13px; }
+  #bar .sep, #romName { display: none; }
+  #tabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  #tabs button { white-space: nowrap; }
+}
+button, #touch button { touch-action: manipulation; }
+#touch button { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<div id="start">
+  <div class="card">
+    <h1>Glitch Lab<small>A Game Boy emulator with a glitch-Pokémon mod menu, built for Pokémon Red.</small></h1>
+    <div id="drop" tabindex="0" role="button" aria-label="Load ROM">
+      <p><b>Load your Pokémon Red ROM</b></p>
+      <p class="dim">Click to choose a .gb file (or the .zip it came in), or drag it here.</p>
+    </div>
+    <input id="romFile" type="file" accept=".gb,.gbc,.sgb,.zip" hidden>
+    <div id="resume" class="row"></div>
+    <label class="chk" style="margin-top:12px"><input type="checkbox" id="skipIntroStart"><span>Skip Prof. Oak's intro on New Game (you're RED, your rival is BLUE)</span></label>
+    <p class="dim" style="margin-top:14px">The ROM is read on this computer only. Fixes keep each glitch Pokémon's weirdness but stop the crashes. You can switch any fix off in the Fixes tab.</p>
+    <p class="dim">Keys: arrows move, <kbd>X</kbd> A, <kbd>Z</kbd> B, <kbd>Enter</kbd> Start, <kbd>Right Shift</kbd> Select. Hold <kbd>Space</kbd> to fast-forward, hold <kbd>R</kbd> to rewind.</p>
+  </div>
+</div>
+<div id="app">
+  <section id="stage">
+    <div id="screenWrap">
+      <canvas id="screen" width="256" height="224" aria-label="Game screen"></canvas>
+      <div id="freeze" role="alert"></div>
+      <div id="toast" role="status"></div>
+      <div id="touch">
+        <div class="dpad"><span></span><button data-b="UP" aria-label="Up">▲</button><span></span><button data-b="LEFT" aria-label="Left">◀</button><span></span><button data-b="RIGHT" aria-label="Right">▶</button><span></span><button data-b="DOWN" aria-label="Down">▼</button><span></span></div>
+        <div class="ss"><button data-b="SELECT">Select</button><button data-b="START">Start</button></div>
+        <div class="ab"><button data-b="B">B</button><button data-b="A">A</button></div>
+      </div>
+    </div>
+    <div id="bar">
+      <button id="btnPause">Pause</button>
+      <button id="btnRewind" title="Hold to rewind (R)">Hold to rewind</button>
+      <button id="btnFF" title="Change speed (hold Space for 8×)">Speed</button><span id="speedLabel" class="mono">1×</span>
+      <span class="sep"></span>
+      <button id="btnSave" title="Shift+1">Save slot 1</button>
+      <button id="btnLoad" title="1">Load slot 1</button>
+      <button id="btnShot">Screenshot</button>
+      <span class="sep"></span>
+      <span id="romName" class="dim" style="font-size:12px"></span>
+    </div>
+  </section>
+  <aside id="side">
+    <nav id="tabs" role="tablist"></nav>
+    <div id="pane"></div>
+    <div id="logbar" aria-live="polite"></div>
+  </aside>
+</div>
+<script>// ===== GB core: CPU + MMU (MBC1/3/5) + PPU + timer + joypad + SGB + APU =====
+// Written from scratch for the Glitch Lab emulator. No external code.
+"use strict";
+
+const CLOCK = 4194304;
+const FRAME_CYCLES = 70224;
+
+class APU {
+  constructor(sampleRate) {
+    this.sampleRate = sampleRate || 44100;
+    this.buf = new Float32Array(16384 * 2);
+    this.bufLen = 0;
+    this.mute = [false, false, false, false];
+    this.reset();
+  }
+  reset() {
+    this.on = false;
+    this.regs = new Uint8Array(0x30);
+    this.wave = new Uint8Array(16);
+    this.seqClock = 0; this.seqStep = 0;
+    this.sampleAcc = 0;
+    this.ch = [0, 1, 2, 3].map(() => ({ en: false, dac: false, len: 0, lenEn: false, vol: 0, envDir: 0, envPer: 0, envT: 0,
+      freq: 0, timer: 0, pos: 0, duty: 0, sweepPer: 0, sweepNeg: 0, sweepShift: 0, sweepT: 0, sweepEn: false, shadow: 0,
+      lfsr: 0x7fff, width7: false, divisor: 0, shift: 0, out: 0, volCode: 0 }));
+  }
+  read(a) {
+    const r = a - 0xff10;
+    if (a >= 0xff30 && a <= 0xff3f) return this.wave[a - 0xff30];
+    const masks = [0x80, 0x3f, 0x00, 0xff, 0xbf, 0xff, 0x3f, 0x00, 0xff, 0xbf, 0x7f, 0xff, 0x9f, 0xff, 0xbf, 0xff, 0xff, 0x00, 0x00, 0xbf, 0x00, 0x00, 0x70];
+    if (r === 0x16) {
+      let v = 0x70 | (this.on ? 0x80 : 0);
+      for (let i = 0; i < 4; i++) if (this.ch[i].en) v |= 1 << i;
+      return v;
+    }
+    if (r < masks.length) return this.regs[r] | masks[r];
+    return 0xff;
+  }
+  write(a, v) {
+    if (a >= 0xff30 && a <= 0xff3f) { this.wave[a - 0xff30] = v; return; }
+    const r = a - 0xff10;
+    if (r === 0x16) {
+      const was = this.on; this.on = !!(v & 0x80);
+      if (was && !this.on) { for (let i = 0; i < 0x16; i++) this.regs[i] = 0; this.ch.forEach(c => { c.en = false; c.dac = false; }); }
+      if (!was && this.on) this.seqStep = 0;
+      return;
+    }
+    if (!this.on && r !== 0x01 && r !== 0x06 && r !== 0x0b && r !== 0x10) return;
+    this.regs[r] = v;
+    const ci = r < 5 ? 0 : r < 10 ? 1 : r < 15 ? 2 : r < 20 ? 3 : -1;
+    if (ci < 0) return;
+    const c = this.ch[ci], k = r - ci * 5;
+    switch (k) {
+      case 0:
+        if (ci === 0) { c.sweepPer = (v >> 4) & 7; c.sweepNeg = (v >> 3) & 1; c.sweepShift = v & 7; }
+        if (ci === 2) { c.dac = !!(v & 0x80); if (!c.dac) c.en = false; }
+        break;
+      case 1:
+        if (ci === 2) c.len = 256 - v; else c.len = 64 - (v & 0x3f);
+        if (ci < 2) c.duty = v >> 6;
+        break;
+      case 2:
+        if (ci === 2) { c.volCode = (v >> 5) & 3; }
+        else { c.dac = (v & 0xf8) !== 0; if (!c.dac) c.en = false; }
+        break;
+      case 3:
+        if (ci === 3) { c.shift = v >> 4; c.width7 = !!(v & 8); c.divisor = v & 7; }
+        else c.freq = (c.freq & 0x700) | v;
+        break;
+      case 4:
+        if (ci !== 3) c.freq = (c.freq & 0xff) | ((v & 7) << 8);
+        c.lenEn = !!(v & 0x40);
+        if (v & 0x80) this.trigger(ci);
+        break;
+    }
+  }
+  period(ci) {
+    const c = this.ch[ci];
+    if (ci === 2) return (2048 - c.freq) * 2;
+    if (ci === 3) { const d = c.divisor ? c.divisor * 16 : 8; return d << c.shift; }
+    return (2048 - c.freq) * 4;
+  }
+  trigger(ci) {
+    const c = this.ch[ci];
+    c.en = c.dac;
+    if (c.len === 0) c.len = ci === 2 ? 256 : 64;
+    c.timer = this.period(ci);
+    if (ci !== 2) {
+      const nrx2 = this.regs[ci * 5 + 2];
+      c.vol = nrx2 >> 4; c.envDir = (nrx2 >> 3) & 1; c.envPer = nrx2 & 7; c.envT = c.envPer || 8;
+    } else c.pos = 0;
+    if (ci === 3) c.lfsr = 0x7fff;
+    if (ci === 0) {
+      c.shadow = c.freq; c.sweepT = c.sweepPer || 8; c.sweepEn = c.sweepPer > 0 || c.sweepShift > 0;
+      if (c.sweepShift) this.sweepCalc(true);
+    }
+  }
+  sweepCalc(update) {
+    const c = this.ch[0];
+    let nf = c.shadow >> c.sweepShift;
+    nf = c.sweepNeg ? c.shadow - nf : c.shadow + nf;
+    if (nf > 2047) { c.en = false; return; }
+    if (update && c.sweepShift) { c.shadow = nf; c.freq = nf; }
+  }
+  seq() {
+    const s = this.seqStep;
+    if ((s & 1) === 0) for (const c of this.ch) if (c.lenEn && c.len > 0) { c.len--; if (c.len === 0) c.en = false; }
+    if (s === 2 || s === 6) {
+      const c = this.ch[0];
+      if (--c.sweepT <= 0) {
+        c.sweepT = c.sweepPer || 8;
+        if (c.sweepEn && c.sweepPer) { this.sweepCalc(true); this.sweepCalc(false); }
+      }
+    }
+    if (s === 7) for (let i of [0, 1, 3]) {
+      const c = this.ch[i];
+      if (c.envPer) {
+        if (--c.envT <= 0) {
+          c.envT = c.envPer;
+          if (c.envDir && c.vol < 15) c.vol++; else if (!c.envDir && c.vol > 0) c.vol--;
+        }
+      }
+    }
+    this.seqStep = (s + 1) & 7;
+  }
+  step(cyc) {
+    if (this.on) {
+      this.seqClock += cyc;
+      while (this.seqClock >= 8192) { this.seqClock -= 8192; this.seq(); }
+      const DUTY = [0x01, 0x81, 0x87, 0x7e];
+      for (let i = 0; i < 4; i++) {
+        const c = this.ch[i];
+        if (!c.en) continue;
+        c.timer -= cyc;
+        while (c.timer <= 0) {
+          c.timer += this.period(i);
+          if (i < 2) c.pos = (c.pos + 1) & 7;
+          else if (i === 2) c.pos = (c.pos + 1) & 31;
+          else {
+            const x = (c.lfsr & 1) ^ ((c.lfsr >> 1) & 1);
+            c.lfsr = (c.lfsr >> 1) | (x << 14);
+            if (c.width7) c.lfsr = (c.lfsr & ~0x40) | (x << 6);
+          }
+        }
+        if (i < 2) c.out = ((DUTY[c.duty] >> c.pos) & 1) ? c.vol : 0;
+        else if (i === 2) {
+          const b = this.wave[c.pos >> 1]; let s = (c.pos & 1) ? b & 15 : b >> 4;
+          c.out = c.volCode ? s >> (c.volCode - 1) : 0;
+        } else c.out = (c.lfsr & 1) ? 0 : c.vol;
+      }
+    }
+    this.sampleAcc += cyc * this.sampleRate;
+    while (this.sampleAcc >= CLOCK) {
+      this.sampleAcc -= CLOCK;
+      let l = 0, r = 0;
+      if (this.on) {
+        const nr51 = this.regs[0x15], nr50 = this.regs[0x14];
+        for (let i = 0; i < 4; i++) {
+          const c = this.ch[i];
+          if (!c.en || !c.dac || this.mute[i]) continue;
+          const s = c.out / 7.5 - 1;
+          if (nr51 & (0x10 << i)) l += s;
+          if (nr51 & (1 << i)) r += s;
+        }
+        l *= (((nr50 >> 4) & 7) + 1) / 32; r *= ((nr50 & 7) + 1) / 32;
+      }
+      if (this.bufLen < this.buf.length - 2) { this.buf[this.bufLen++] = l; this.buf[this.bufLen++] = r; }
+    }
+  }
+  state() {
+    return { on: this.on, regs: Array.from(this.regs), wave: Array.from(this.wave), seqClock: this.seqClock, seqStep: this.seqStep,
+      ch: this.ch.map(c => Object.assign({}, c)) };
+  }
+  load(s) {
+    this.on = s.on; this.regs.set(s.regs); this.wave.set(s.wave); this.seqClock = s.seqClock; this.seqStep = s.seqStep;
+    s.ch.forEach((c, i) => Object.assign(this.ch[i], c));
+  }
+}
+
+class GBCore {
+  constructor(romBytes, opts) {
+    opts = opts || {};
+    this.rom = romBytes;
+    this.romBanks = Math.max(2, romBytes.length >> 14);
+    const type = romBytes[0x147];
+    this.mbc = [1, 2, 3].includes(type) ? 1 : (type >= 0x0f && type <= 0x13) ? 3 : (type >= 0x19 && type <= 0x1e) ? 5 : 0;
+    const ramSizes = [0, 2048, 8192, 32768, 131072, 65536];
+    this.sram = new Uint8Array(Math.max(8192, ramSizes[romBytes[0x149]] || 8192));
+    this.sgbCapable = romBytes[0x146] === 0x03;
+    this.useSGB = opts.sgb !== false && this.sgbCapable;
+    this.apu = new APU(opts.sampleRate);
+    this.readHook = new Uint8Array(0x10000);
+    this.writeHook = new Uint8Array(0x10000);
+    this.readHooks = {}; this.writeHooks = {};
+    this.execHook = new Uint8Array(0x10000);
+    this.execHooks = {};
+    this.writeWatch = null; // optional fn(addr,val,pc) for RAM viewer etc
+    this.wramGuard = null; this.wramGuardPCs = new Uint8Array(0x4000); this.instrPC = 0;
+    this.stackWrite = false;
+    this.reset();
+  }
+
+  reset() {
+    this.wram = new Uint8Array(0x2000);
+    this.vram = new Uint8Array(0x2000);
+    this.oam = new Uint8Array(0xa0);
+    this.hram = new Uint8Array(0x80);
+    this.io = new Uint8Array(0x80);
+    this.ie = 0;
+    this.romBank = 1; this.ramBank = 0; this.ramEnable = false; this.mbcMode = 0; this.rtcLatch = 0;
+    this.rtc = new Uint8Array(5);
+    // post-boot register state (DMG/SGB)
+    this.a = this.useSGB ? 0x01 : 0x01; this.f = 0xb0; this.b = 0x00; this.c = 0x13; this.d = 0x00; this.e = 0xd8; this.h = 0x01; this.l = 0x4d;
+    if (this.useSGB) { this.f = 0x00; this.c = 0x14; this.e = 0x00; this.h = 0xc0; this.l = 0x60; }
+    this.sp = 0xfffe; this.pc = 0x100;
+    this.ime = false; this.imeDelay = 0; this.halted = false; this.stopped = false;
+    this.divCounter = 0xabcc; this.timaCounter = 0;
+    this.ppuClock = 0; this.ly = 0; this.mode = 2; this.winLine = 0; this.lcdOffClock = 0;
+    this.frame = new Uint8Array(160 * 144); // shade 0-3 after palette
+    this.frameReady = false; this.frameCount = 0;
+    this.buttons = 0; // bit0 A,1 B,2 Select,3 Start,4 Right,5 Left,6 Up,7 Down (1 = pressed)
+    this.joypSel = 0x30;
+    this.cycles = 0;
+    this.illegal = -1; this.lastHaltFrame = 0; this.haltCount = 0; this.lastJoypFrame = 0; this.pcLoop = 0;
+    this.apu.reset();
+    const io = this.io;
+    io[0x40] = 0x91; io[0x47] = 0xfc; io[0x48] = 0xff; io[0x49] = 0xff; io[0x41] = 0x85;
+    this.sgbReset();
+  }
+
+  // ---------- SGB ----------
+  sgbReset() {
+    this.sgb = {
+      bits: [], packets: [], expect: 0, reading: false, lastJoyp: 0x30,
+      players: 1, player: 0,
+      pal: [0, 1, 2, 3].map(() => [0x7fff, 0x56b5, 0x294a, 0x0000]),
+      sysPal: new Uint16Array(512 * 4),
+      attr: new Uint8Array(20 * 18),
+      attrFiles: new Uint8Array(45 * 90),
+      mask: 0, pendingTrn: null, pendingArg: 0,
+      borderTiles: new Uint8Array(256 * 32), borderMap: new Uint16Array(32 * 32), borderPal: new Uint16Array(4 * 16),
+      borderReady: false, borderVersion: 0, palVersion: 0,
+    };
+  }
+  sgbJoypWrite(v) {
+    const s = this.sgb, p = v & 0x30, prev = s.lastJoyp;
+    s.lastJoyp = p;
+    if (s.players > 1 && (prev & 0x20) === 0 && p === 0x30) s.player = (s.player + 1) % s.players;
+    if (p === 0x00) { s.reading = true; s.bits = []; return; }
+    if (!s.reading) return;
+    if (p === 0x30) return;
+    if (prev !== 0x30) return; // need a high between pulses
+    const bit = p === 0x10 ? 1 : 0; // P15 low (0x10) => 1, P14 low (0x20) => 0
+    if (s.bits.length === 128) { // stop bit
+      s.reading = false;
+      const bytes = new Uint8Array(16);
+      for (let i = 0; i < 128; i++) if (s.bits[i]) bytes[i >> 3] |= 1 << (i & 7);
+      s.packets.push(bytes);
+      if (s.packets.length === 1) s.expect = bytes[0] & 7 || 1;
+      if (s.packets.length >= s.expect) { this.sgbCommand(s.packets); s.packets = []; }
+      return;
+    }
+    s.bits.push(bit);
+  }
+  sgbCommand(pk) {
+    const s = this.sgb, cmd = pk[0][0] >> 3;
+    const data = new Uint8Array(pk.length * 16); pk.forEach((p, i) => data.set(p, i * 16));
+    const rgb = (lo, hi) => lo | (hi << 8);
+    switch (cmd) {
+      case 0x00: case 0x01: case 0x02: case 0x03: {
+        const pairs = [[0, 1], [2, 3], [0, 3], [1, 2]][cmd];
+        const c0 = rgb(data[1], data[2]);
+        for (let p = 0; p < 4; p++) s.pal[p][0] = c0;
+        for (let i = 0; i < 3; i++) s.pal[pairs[0]][1 + i] = rgb(data[3 + i * 2], data[4 + i * 2]);
+        for (let i = 0; i < 3; i++) s.pal[pairs[1]][1 + i] = rgb(data[9 + i * 2], data[10 + i * 2]);
+        s.palVersion++; break;
+      }
+      case 0x04: { // ATTR_BLK
+        const n = data[1];
+        for (let i = 0; i < n; i++) {
+          const o = 2 + i * 6; const ctl = data[o], pals = data[o + 1];
+          const x1 = data[o + 2] & 31, y1 = data[o + 3] & 31, x2 = data[o + 4] & 31, y2 = data[o + 5] & 31;
+          const pin = pals & 3, pon = (pals >> 2) & 3, pout = (pals >> 4) & 3;
+          let inside = ctl & 1, line = ctl & 2, outside = ctl & 4;
+          if (inside && !line && !outside) { line = 1; }
+          if (!inside && !line && outside) { line = 1; }
+          for (let y = 0; y < 18; y++) for (let x = 0; x < 20; x++) {
+            const inX = x > x1 && x < x2, inY = y > y1 && y < y2;
+            const onB = (x >= x1 && x <= x2 && y >= y1 && y <= y2) && !(inX && inY);
+            if (inX && inY) { if (inside) s.attr[y * 20 + x] = pin; }
+            else if (onB) { if (line) s.attr[y * 20 + x] = (ctl & 2) ? pon : (inside ? pin : pout); }
+            else if (outside) s.attr[y * 20 + x] = pout;
+          }
+        }
+        s.palVersion++; break;
+      }
+      case 0x05: { // ATTR_LIN
+        const n = data[1];
+        for (let i = 0; i < n; i++) {
+          const b = data[2 + i], line = b & 31, pal = (b >> 5) & 3;
+          if (b & 0x80) { for (let x = 0; x < 20; x++) if (line < 18) s.attr[line * 20 + x] = pal; }
+          else { for (let y = 0; y < 18; y++) if (line < 20) s.attr[y * 20 + line] = pal; }
+        }
+        s.palVersion++; break;
+      }
+      case 0x06: { // ATTR_DIV
+        const b = data[1], pr = b & 3, pl = (b >> 2) & 3, pd = (b >> 4) & 3, horiz = b & 0x40, pos = data[2];
+        for (let y = 0; y < 18; y++) for (let x = 0; x < 20; x++) {
+          const v = horiz ? y : x;
+          s.attr[y * 20 + x] = v < pos ? pl : v > pos ? pr : pd;
+        }
+        s.palVersion++; break;
+      }
+      case 0x07: { // ATTR_CHR
+        let x = data[1], y = data[2]; const n = data[3] | (data[4] << 8), dir = data[5];
+        for (let i = 0; i < n && 6 + (i >> 2) < data.length; i++) {
+          const pal = (data[6 + (i >> 2)] >> (6 - 2 * (i & 3))) & 3;
+          if (x < 20 && y < 18) s.attr[y * 20 + x] = pal;
+          if (dir) { y++; if (y >= 18) { y = 0; x++; } } else { x++; if (x >= 20) { x = 0; y++; } }
+        }
+        s.palVersion++; break;
+      }
+      case 0x0a: { // PAL_SET
+        for (let p = 0; p < 4; p++) {
+          const n = (data[1 + p * 2] | (data[2 + p * 2] << 8)) & 511;
+          for (let c = 0; c < 4; c++) s.pal[p][c] = s.sysPal[n * 4 + c];
+        }
+        const c0 = s.pal[0][0]; for (let p = 1; p < 4; p++) s.pal[p][0] = c0;
+        if (data[9] & 0x80) this.sgbApplyAttrFile(data[9] & 0x3f);
+        if (data[9] & 0x40) s.mask = 0;
+        s.palVersion++; break;
+      }
+      case 0x0b: s.pendingTrn = 'pal'; break;
+      case 0x11: s.players = [1, 2, 1, 4][data[1] & 3]; s.player = 0; break;
+      case 0x13: s.pendingTrn = 'chr'; s.pendingArg = data[1] & 1; break;
+      case 0x14: s.pendingTrn = 'pct'; break;
+      case 0x15: s.pendingTrn = 'attr'; break;
+      case 0x16: this.sgbApplyAttrFile(data[1] & 0x3f); if (data[1] & 0x40) s.mask = 0; break;
+      case 0x17: s.mask = data[1] & 3; break;
+      default: break;
+    }
+  }
+  sgbApplyAttrFile(n) {
+    const s = this.sgb; if (n >= 45) return;
+    for (let i = 0; i < 360; i++) s.attr[i] = (s.attrFiles[n * 90 + (i >> 2)] >> (6 - 2 * (i & 3))) & 3;
+    s.palVersion++;
+  }
+  sgbDoTransfer() {
+    const s = this.sgb; if (!s.pendingTrn) return;
+    // capture 4KB from the displayed screen as 2bpp tiles
+    const out = new Uint8Array(4096);
+    for (let t = 0; t < 256; t++) {
+      const tx = t % 20, ty = (t / 20) | 0;
+      for (let r = 0; r < 8; r++) {
+        let lo = 0, hi = 0;
+        for (let x = 0; x < 8; x++) {
+          const py = ty * 8 + r, px = tx * 8 + x;
+          const sh = py < 144 ? this.frame[py * 160 + px] : 0;
+          lo |= (sh & 1) << (7 - x); hi |= ((sh >> 1) & 1) << (7 - x);
+        }
+        out[t * 16 + r * 2] = lo; out[t * 16 + r * 2 + 1] = hi;
+      }
+    }
+    switch (s.pendingTrn) {
+      case 'pal': for (let i = 0; i < 2048; i++) s.sysPal[i] = out[i * 2] | (out[i * 2 + 1] << 8); break;
+      case 'attr': s.attrFiles.set(out.subarray(0, 45 * 90)); break;
+      case 'chr': s.borderTiles.set(out, s.pendingArg * 4096); s.borderVersion++; break;
+      case 'pct':
+        for (let i = 0; i < 1024; i++) s.borderMap[i] = out[i * 2] | (out[i * 2 + 1] << 8);
+        for (let i = 0; i < 64; i++) s.borderPal[i] = out[0x800 + i * 2] | (out[0x801 + i * 2] << 8);
+        s.borderReady = true; s.borderVersion++; break;
+    }
+    s.pendingTrn = null;
+  }
+
+  // ---------- memory ----------
+  romRead(a) {
+    if (a < 0x4000) {
+      if (this.mbc === 1 && this.mbcMode) return this.rom[(((this.ramBank << 5) % this.romBanks) << 14) + a] ;
+      return this.rom[a];
+    }
+    return this.rom[((this.romBank % this.romBanks) << 14) + (a - 0x4000)];
+  }
+  rb(a) {
+    a &= 0xffff;
+    if (this.readHook[a]) { const r = this.readHooks[a](a, this); if (r !== undefined && r >= 0) return r; }
+    return this.rbRaw(a);
+  }
+  rbRaw(a) {
+    if (a < 0x8000) return this.romRead(a);
+    if (a < 0xa000) return this.vram[a - 0x8000];
+    if (a < 0xc000) {
+      if (!this.ramEnable) return 0xff;
+      if (this.mbc === 3 && this.ramBank >= 8) return this.rtc[this.ramBank - 8] || 0;
+      const off = (this.ramBank * 0x2000 + (a - 0xa000)) % this.sram.length;
+      return this.sram[off];
+    }
+    if (a < 0xe000) return this.wram[a - 0xc000];
+    if (a < 0xfe00) return this.wram[a - 0xe000];
+    if (a < 0xfea0) return this.oam[a - 0xfe00];
+    if (a < 0xff00) return 0xff;
+    if (a < 0xff80) return this.ioRead(a);
+    if (a < 0xffff) return this.hram[a - 0xff80];
+    return this.ie;
+  }
+  wb(a, v) {
+    a &= 0xffff; v &= 0xff;
+    if (this.writeHook[a]) { const r = this.writeHooks[a](a, v, this); if (r === -1) return; if (r !== undefined) v = r & 0xff; }
+    if (this.writeWatch) this.writeWatch(a, v, this);
+    if (this.wramGuard !== null && a >= 0xc000 && this.instrPC < 0x4000 && this.wramGuardPCs[this.instrPC]) { if (this.wramGuard(a, v, this)) return; }
+    this.wbRaw(a, v);
+  }
+  wbRaw(a, v) {
+    if (a < 0x8000) { this.mbcWrite(a, v); return; }
+    if (a < 0xa000) { this.vram[a - 0x8000] = v; return; }
+    if (a < 0xc000) {
+      if (!this.ramEnable) return;
+      if (this.mbc === 3 && this.ramBank >= 8) { this.rtc[this.ramBank - 8] = v; return; }
+      this.sram[(this.ramBank * 0x2000 + (a - 0xa000)) % this.sram.length] = v; this.sramDirty = true; return;
+    }
+    if (a < 0xe000) { this.wram[a - 0xc000] = v; return; }
+    if (a < 0xfe00) { this.wram[a - 0xe000] = v; return; }
+    if (a < 0xfea0) { this.oam[a - 0xfe00] = v; return; }
+    if (a < 0xff00) return;
+    if (a < 0xff80) { this.ioWrite(a, v); return; }
+    if (a < 0xffff) { this.hram[a - 0xff80] = v; return; }
+    this.ie = v;
+  }
+  mbcWrite(a, v) {
+    if (this.mbc === 0) return;
+    if (a < 0x2000) { this.ramEnable = (v & 0x0f) === 0x0a; return; }
+    if (this.mbc === 1) {
+      if (a < 0x4000) { let b = v & 0x1f; if (!b) b = 1; this.romBank = (this.romBank & 0x60) | b; }
+      else if (a < 0x6000) { this.ramBank = v & 3; if (!this.mbcMode) this.romBank = (this.romBank & 0x1f) | ((v & 3) << 5); }
+      else this.mbcMode = v & 1;
+      if (this.mbcMode) { this.romBank &= 0x1f; } else this.ramBank = this.mbcMode ? this.ramBank : 0;
+      return;
+    }
+    if (this.mbc === 3) {
+      if (a < 0x4000) { let b = v & 0x7f; if (!b) b = 1; this.romBank = b; }
+      else if (a < 0x6000) this.ramBank = v;
+      else { if (this.rtcLatch === 0 && v === 1) { /* latch: static clock */ } this.rtcLatch = v; }
+      return;
+    }
+    if (this.mbc === 5) {
+      if (a < 0x3000) this.romBank = (this.romBank & 0x100) | v;
+      else if (a < 0x4000) this.romBank = (this.romBank & 0xff) | ((v & 1) << 8);
+      else if (a < 0x6000) this.ramBank = v & 0x0f;
+    }
+  }
+  ioRead(a) {
+    const r = a & 0x7f;
+    if (r === 0x00) {
+      this.lastJoypFrame = this.frameCount;
+      const s = this.sgb;
+      if (this.useSGB && s.players > 1 && (this.joypSel & 0x30) === 0x30) return 0xf0 | (0x0f - s.player);
+      let v = 0x0f;
+      if (!(this.joypSel & 0x10)) v &= ~((this.buttons >> 4) & 0x0f);
+      if (!(this.joypSel & 0x20)) v &= ~(this.buttons & 0x0f);
+      return 0xc0 | this.joypSel | v;
+    }
+    if (r === 0x04) return (this.divCounter >> 8) & 0xff;
+    if (r === 0x0f) return this.io[0x0f] | 0xe0;
+    if (r >= 0x10 && r <= 0x3f) return this.apu.read(a);
+    if (r === 0x41) return 0x80 | (this.io[0x41] & 0x78) | (this.ly === this.io[0x45] ? 4 : 0) | (this.io[0x40] & 0x80 ? this.mode : 0);
+    if (r === 0x44) return this.ly;
+    if (r === 0x07) return this.io[7] | 0xf8;
+    if (r === 0x02) return this.io[2] | 0x7e;
+    return this.io[r];
+  }
+  ioWrite(a, v) {
+    const r = a & 0x7f;
+    switch (r) {
+      case 0x00: this.joypSel = v & 0x30; if (this.useSGB) this.sgbJoypWrite(v); return;
+      case 0x02: this.io[2] = v; if ((v & 0x81) === 0x81) { this.io[1] = 0xff; this.io[2] &= 0x7f; this.io[0x0f] |= 8; } return;
+      case 0x04: this.divCounter = 0; return;
+      case 0x0f: this.io[0x0f] = v & 0x1f; return;
+      case 0x40: {
+        const was = this.io[0x40] & 0x80; this.io[0x40] = v;
+        if (was && !(v & 0x80)) { this.ly = 0; this.mode = 0; this.ppuClock = 0; this.lcdOffClock = 0; }
+        if (!was && (v & 0x80)) { this.ly = 0; this.mode = 2; this.ppuClock = 0; this.winLine = 0; }
+        return;
+      }
+      case 0x41: this.io[0x41] = v & 0x78; return;
+      case 0x44: return;
+      case 0x46: { const src = v << 8; for (let i = 0; i < 0xa0; i++) this.oam[i] = this.rbRaw(src + i); this.io[0x46] = v; return; }
+    }
+    if (r >= 0x10 && r <= 0x3f) { this.apu.write(a, v); return; }
+    this.io[r] = v;
+  }
+
+  // ---------- timers / ppu ----------
+  tick(cyc) {
+    this.cycles += cyc;
+    // timer
+    const oldDiv = this.divCounter;
+    this.divCounter = (this.divCounter + cyc) & 0xffff;
+    const tac = this.io[7];
+    if (tac & 4) {
+      const bit = [512, 8, 32, 128][tac & 3];
+      // count falling edges of the selected div bit
+      const period = bit * 2;
+      let ticks = (((oldDiv + cyc) / period) | 0) - ((oldDiv / period) | 0);
+      if (oldDiv + cyc > 0xffff) ticks = Math.max(ticks, 0);
+      while (ticks-- > 0) {
+        let t = this.io[5] + 1;
+        if (t > 0xff) { t = this.io[6]; this.io[0x0f] |= 4; }
+        this.io[5] = t;
+      }
+    }
+    this.apu.step(cyc);
+    // ppu
+    if (!(this.io[0x40] & 0x80)) {
+      this.lcdOffClock += cyc;
+      if (this.lcdOffClock >= FRAME_CYCLES) { this.lcdOffClock -= FRAME_CYCLES; this.frame.fill(0); this.endFrame(); }
+      return;
+    }
+    this.ppuClock += cyc;
+    while (true) {
+      if (this.ly < 144) {
+        if (this.mode === 2 && this.ppuClock >= 80) { this.mode = 3; }
+        else if (this.mode === 3 && this.ppuClock >= 252) {
+          this.mode = 0; this.renderLine();
+          if (this.io[0x41] & 0x08) this.io[0x0f] |= 2;
+        } else if (this.mode === 0 && this.ppuClock >= 456) {
+          this.ppuClock -= 456; this.ly++; this.checkLYC();
+          if (this.ly === 144) {
+            this.mode = 1; this.io[0x0f] |= 1;
+            if (this.io[0x41] & 0x10) this.io[0x0f] |= 2;
+            this.endFrame();
+          } else { this.mode = 2; if (this.io[0x41] & 0x20) this.io[0x0f] |= 2; }
+        } else break;
+      } else {
+        if (this.ppuClock >= 456) {
+          this.ppuClock -= 456; this.ly++;
+          if (this.ly > 153) { this.ly = 0; this.mode = 2; this.winLine = 0; if (this.io[0x41] & 0x20) this.io[0x0f] |= 2; }
+          this.checkLYC();
+        } else break;
+      }
+    }
+  }
+  checkLYC() { if (this.ly === this.io[0x45] && (this.io[0x41] & 0x40)) this.io[0x0f] |= 2; }
+  endFrame() {
+    this.frameReady = true; this.frameCount++;
+    if (this.useSGB && this.sgb.pendingTrn) this.sgbDoTransfer();
+  }
+  renderLine() {
+    const ly = this.ly, lcdc = this.io[0x40], vram = this.vram, line = ly * 160;
+    const bgp = this.io[0x47], scx = this.io[0x43], scy = this.io[0x42], wy = this.io[0x4a], wx = this.io[0x4b] - 7;
+    const raw = this._raw || (this._raw = new Uint8Array(160));
+    const fr = this.frame;
+    if (lcdc & 1) {
+      const mapBase = (lcdc & 8) ? 0x1c00 : 0x1800, signed = !(lcdc & 0x10);
+      const y = (ly + scy) & 255, ty = y >> 3, ry = y & 7;
+      for (let x = 0; x < 160; x++) {
+        const xx = (x + scx) & 255;
+        let t = vram[mapBase + ty * 32 + (xx >> 3)];
+        const addr = signed ? 0x1000 + ((t << 24) >> 24) * 16 : t * 16;
+        const lo = vram[addr + ry * 2], hi = vram[addr + ry * 2 + 1], b = 7 - (xx & 7);
+        const ci = ((lo >> b) & 1) | (((hi >> b) & 1) << 1);
+        raw[x] = ci; fr[line + x] = (bgp >> (ci * 2)) & 3;
+      }
+      if ((lcdc & 0x20) && ly >= wy && wx < 160 && this.io[0x4b] <= 166) {
+        const wmap = (lcdc & 0x40) ? 0x1c00 : 0x1800, wyl = this.winLine, ty2 = wyl >> 3, ry2 = wyl & 7;
+        for (let x = Math.max(0, wx); x < 160; x++) {
+          const xx = x - wx;
+          let t = vram[wmap + ty2 * 32 + (xx >> 3)];
+          const addr = signed ? 0x1000 + ((t << 24) >> 24) * 16 : t * 16;
+          const lo = vram[addr + ry2 * 2], hi = vram[addr + ry2 * 2 + 1], b = 7 - (xx & 7);
+          const ci = ((lo >> b) & 1) | (((hi >> b) & 1) << 1);
+          raw[x] = ci; fr[line + x] = (bgp >> (ci * 2)) & 3;
+        }
+        this.winLine++;
+      }
+    } else { raw.fill(0); for (let x = 0; x < 160; x++) fr[line + x] = bgp & 3; }
+    if (lcdc & 2) {
+      const h = (lcdc & 4) ? 16 : 8, oam = this.oam;
+      const list = [];
+      for (let i = 0; i < 40 && list.length < 10; i++) {
+        const sy = oam[i * 4] - 16;
+        if (ly >= sy && ly < sy + h) list.push(i);
+      }
+      list.sort((p, q) => (oam[p * 4 + 1] - oam[q * 4 + 1]) || (p - q));
+      const drawn = this._drawn || (this._drawn = new Int8Array(160)); drawn.fill(0);
+      for (const i of list) {
+        const sy = oam[i * 4] - 16, sx = oam[i * 4 + 1] - 8, attr = oam[i * 4 + 3];
+        let tile = oam[i * 4 + 2]; if (h === 16) tile &= 0xfe;
+        let ry = ly - sy; if (attr & 0x40) ry = h - 1 - ry;
+        const addr = tile * 16 + ry * 2, lo = vram[addr], hi = vram[addr + 1];
+        const pal = (attr & 0x10) ? this.io[0x49] : this.io[0x48];
+        for (let x = 0; x < 8; x++) {
+          const px = sx + x; if (px < 0 || px >= 160 || drawn[px]) continue;
+          const b = (attr & 0x20) ? x : 7 - x;
+          const ci = ((lo >> b) & 1) | (((hi >> b) & 1) << 1);
+          if (!ci) continue;
+          drawn[px] = 1;
+          if ((attr & 0x80) && raw[px]) continue;
+          fr[line + px] = (pal >> (ci * 2)) & 3;
+        }
+      }
+    }
+  }
+
+  // ---------- CPU ----------
+  get af() { return (this.a << 8) | this.f; }
+  get bc() { return (this.b << 8) | this.c; }
+  get de() { return (this.d << 8) | this.e; }
+  get hl() { return (this.h << 8) | this.l; }
+  set bc(v) { this.b = (v >> 8) & 255; this.c = v & 255; }
+  set de(v) { this.d = (v >> 8) & 255; this.e = v & 255; }
+  set hl(v) { this.h = (v >> 8) & 255; this.l = v & 255; }
+  fetch() { const v = this.rb(this.pc); this.pc = (this.pc + 1) & 0xffff; return v; }
+  fetch16() { const lo = this.fetch(); return lo | (this.fetch() << 8); }
+  push(v) { this.stackWrite = true; this.sp = (this.sp - 1) & 0xffff; this.wb(this.sp, v >> 8); this.sp = (this.sp - 1) & 0xffff; this.wb(this.sp, v & 255); this.stackWrite = false; }
+  pop() { const lo = this.rb(this.sp); this.sp = (this.sp + 1) & 0xffff; const hi = this.rb(this.sp); this.sp = (this.sp + 1) & 0xffff; return lo | (hi << 8); }
+  getR(i) {
+    switch (i) { case 0: return this.b; case 1: return this.c; case 2: return this.d; case 3: return this.e; case 4: return this.h; case 5: return this.l; case 6: return this.rb(this.hl); default: return this.a; }
+  }
+  setR(i, v) {
+    switch (i) { case 0: this.b = v; break; case 1: this.c = v; break; case 2: this.d = v; break; case 3: this.e = v; break; case 4: this.h = v; break; case 5: this.l = v; break; case 6: this.wb(this.hl, v); break; default: this.a = v; }
+  }
+  alu(op, v) {
+    const a = this.a; let r;
+    switch (op) {
+      case 0: r = a + v; this.f = ((r & 255) ? 0 : 0x80) | (((a & 15) + (v & 15)) > 15 ? 0x20 : 0) | (r > 255 ? 0x10 : 0); this.a = r & 255; break;
+      case 1: { const c = (this.f >> 4) & 1; r = a + v + c; this.f = ((r & 255) ? 0 : 0x80) | (((a & 15) + (v & 15) + c) > 15 ? 0x20 : 0) | (r > 255 ? 0x10 : 0); this.a = r & 255; break; }
+      case 2: r = a - v; this.f = 0x40 | ((r & 255) ? 0 : 0x80) | ((a & 15) < (v & 15) ? 0x20 : 0) | (r < 0 ? 0x10 : 0); this.a = r & 255; break;
+      case 3: { const c = (this.f >> 4) & 1; r = a - v - c; this.f = 0x40 | ((r & 255) ? 0 : 0x80) | (((a & 15) - (v & 15) - c) < 0 ? 0x20 : 0) | (r < 0 ? 0x10 : 0); this.a = r & 255; break; }
+      case 4: this.a = a & v; this.f = (this.a ? 0 : 0x80) | 0x20; break;
+      case 5: this.a = a ^ v; this.f = this.a ? 0 : 0x80; break;
+      case 6: this.a = a | v; this.f = this.a ? 0 : 0x80; break;
+      case 7: r = a - v; this.f = 0x40 | ((r & 255) ? 0 : 0x80) | ((a & 15) < (v & 15) ? 0x20 : 0) | (r < 0 ? 0x10 : 0); break;
+    }
+  }
+  inc8(v) { const r = (v + 1) & 255; this.f = (this.f & 0x10) | (r ? 0 : 0x80) | ((v & 15) === 15 ? 0x20 : 0); return r; }
+  dec8(v) { const r = (v - 1) & 255; this.f = (this.f & 0x10) | 0x40 | (r ? 0 : 0x80) | ((v & 15) === 0 ? 0x20 : 0); return r; }
+  addHL(v) { const hl = this.hl, r = hl + v; this.f = (this.f & 0x80) | (((hl & 0xfff) + (v & 0xfff)) > 0xfff ? 0x20 : 0) | (r > 0xffff ? 0x10 : 0); this.hl = r & 0xffff; }
+  addSPe() { const e = (this.fetch() << 24) >> 24, sp = this.sp; this.f = (((sp & 15) + (e & 15)) > 15 ? 0x20 : 0) | (((sp & 255) + (e & 255)) > 255 ? 0x10 : 0); return (sp + e) & 0xffff; }
+  cond(i) { switch (i) { case 0: return !(this.f & 0x80); case 1: return !!(this.f & 0x80); case 2: return !(this.f & 0x10); default: return !!(this.f & 0x10); } }
+  cb() {
+    const op = this.fetch(), r = op & 7; let v = this.getR(r), x = op >> 6, y = (op >> 3) & 7;
+    const cyc = r === 6 ? (x === 1 ? 12 : 16) : 8;
+    if (x === 0) {
+      let c;
+      switch (y) {
+        case 0: c = v >> 7; v = ((v << 1) | c) & 255; break;
+        case 1: c = v & 1; v = (v >> 1) | (c << 7); break;
+        case 2: c = v >> 7; v = ((v << 1) | ((this.f >> 4) & 1)) & 255; break;
+        case 3: c = v & 1; v = (v >> 1) | (((this.f >> 4) & 1) << 7); break;
+        case 4: c = v >> 7; v = (v << 1) & 255; break;
+        case 5: c = v & 1; v = (v >> 1) | (v & 0x80); break;
+        case 6: c = 0; v = ((v & 15) << 4) | (v >> 4); break;
+        case 7: c = v & 1; v = v >> 1; break;
+      }
+      this.f = (v ? 0 : 0x80) | (c ? 0x10 : 0); this.setR(r, v);
+    } else if (x === 1) { this.f = (this.f & 0x10) | 0x20 | ((v >> y) & 1 ? 0 : 0x80); }
+    else if (x === 2) this.setR(r, v & ~(1 << y));
+    else this.setR(r, v | (1 << y));
+    return cyc;
+  }
+  step() {
+    // interrupts
+    const pend = this.ie & this.io[0x0f] & 0x1f;
+    if (this.halted) {
+      if (pend) this.halted = false;
+      else { this.tick(4); return 4; }
+    }
+    if (this.ime && pend) {
+      this.ime = false;
+      let i = 0; while (!(pend & (1 << i))) i++;
+      this.io[0x0f] &= ~(1 << i);
+      this.push(this.pc); this.pc = 0x40 + i * 8;
+      this.tick(20); return 20;
+    }
+    if (this.imeDelay) { this.imeDelay--; if (!this.imeDelay) this.ime = true; }
+    const pc = this.pc;
+    if (this.execHook[pc]) { const fn = this.execHooks[pc]; if (fn) { const r = fn(this); if (r === 'skip') return 0; } }
+    this.instrPC = pc;
+    const op = this.fetch();
+    const cyc = this.exec(op);
+    this.tick(cyc);
+    return cyc;
+  }
+  exec(op) {
+    if (op >= 0x40 && op < 0x80) {
+      if (op === 0x76) { this.halted = true; this.haltCount++; this.lastHaltFrame = this.frameCount; return 4; }
+      this.setR((op >> 3) & 7, this.getR(op & 7));
+      return ((op & 7) === 6 || ((op >> 3) & 7) === 6) ? 8 : 4;
+    }
+    if (op >= 0x80 && op < 0xc0) { this.alu((op >> 3) & 7, this.getR(op & 7)); return (op & 7) === 6 ? 8 : 4; }
+    let t;
+    switch (op) {
+      case 0x00: return 4;
+      case 0x01: this.bc = this.fetch16(); return 12;
+      case 0x11: this.de = this.fetch16(); return 12;
+      case 0x21: this.hl = this.fetch16(); return 12;
+      case 0x31: this.sp = this.fetch16(); return 12;
+      case 0x02: this.wb(this.bc, this.a); return 8;
+      case 0x12: this.wb(this.de, this.a); return 8;
+      case 0x22: this.wb(this.hl, this.a); this.hl = (this.hl + 1) & 0xffff; return 8;
+      case 0x32: this.wb(this.hl, this.a); this.hl = (this.hl - 1) & 0xffff; return 8;
+      case 0x0a: this.a = this.rb(this.bc); return 8;
+      case 0x1a: this.a = this.rb(this.de); return 8;
+      case 0x2a: this.a = this.rb(this.hl); this.hl = (this.hl + 1) & 0xffff; return 8;
+      case 0x3a: this.a = this.rb(this.hl); this.hl = (this.hl - 1) & 0xffff; return 8;
+      case 0x03: this.bc = (this.bc + 1) & 0xffff; return 8;
+      case 0x13: this.de = (this.de + 1) & 0xffff; return 8;
+      case 0x23: this.hl = (this.hl + 1) & 0xffff; return 8;
+      case 0x33: this.sp = (this.sp + 1) & 0xffff; return 8;
+      case 0x0b: this.bc = (this.bc - 1) & 0xffff; return 8;
+      case 0x1b: this.de = (this.de - 1) & 0xffff; return 8;
+      case 0x2b: this.hl = (this.hl - 1) & 0xffff; return 8;
+      case 0x3b: this.sp = (this.sp - 1) & 0xffff; return 8;
+      case 0x04: case 0x0c: case 0x14: case 0x1c: case 0x24: case 0x2c: case 0x34: case 0x3c: {
+        const r = (op >> 3) & 7; this.setR(r, this.inc8(this.getR(r))); return r === 6 ? 12 : 4; }
+      case 0x05: case 0x0d: case 0x15: case 0x1d: case 0x25: case 0x2d: case 0x35: case 0x3d: {
+        const r = (op >> 3) & 7; this.setR(r, this.dec8(this.getR(r))); return r === 6 ? 12 : 4; }
+      case 0x06: case 0x0e: case 0x16: case 0x1e: case 0x26: case 0x2e: case 0x36: case 0x3e: {
+        const r = (op >> 3) & 7; this.setR(r, this.fetch()); return r === 6 ? 12 : 8; }
+      case 0x07: { const c = this.a >> 7; this.a = ((this.a << 1) | c) & 255; this.f = c ? 0x10 : 0; return 4; }
+      case 0x0f: { const c = this.a & 1; this.a = (this.a >> 1) | (c << 7); this.f = c ? 0x10 : 0; return 4; }
+      case 0x17: { const c = this.a >> 7; this.a = ((this.a << 1) | ((this.f >> 4) & 1)) & 255; this.f = c ? 0x10 : 0; return 4; }
+      case 0x1f: { const c = this.a & 1; this.a = (this.a >> 1) | (((this.f >> 4) & 1) << 7); this.f = c ? 0x10 : 0; return 4; }
+      case 0x08: { const a = this.fetch16(); this.wb(a, this.sp & 255); this.wb((a + 1) & 0xffff, this.sp >> 8); return 20; }
+      case 0x09: this.addHL(this.bc); return 8;
+      case 0x19: this.addHL(this.de); return 8;
+      case 0x29: this.addHL(this.hl); return 8;
+      case 0x39: this.addHL(this.sp); return 8;
+      case 0x10: this.fetch(); this.stopped = true; return 4;
+      case 0x18: t = (this.fetch() << 24) >> 24; this.pc = (this.pc + t) & 0xffff; return 12;
+      case 0x20: case 0x28: case 0x30: case 0x38:
+        t = (this.fetch() << 24) >> 24; if (this.cond((op >> 3) & 3)) { this.pc = (this.pc + t) & 0xffff; return 12; } return 8;
+      case 0x27: { // DAA
+        let a = this.a, f = this.f;
+        if (!(f & 0x40)) { if ((f & 0x10) || a > 0x99) { a += 0x60; f |= 0x10; } if ((f & 0x20) || (a & 15) > 9) a += 6; }
+        else { if (f & 0x10) a -= 0x60; if (f & 0x20) a -= 6; }
+        a &= 255; this.a = a; this.f = (f & 0x50) | (a ? 0 : 0x80); return 4; }
+      case 0x2f: this.a ^= 255; this.f |= 0x60; return 4;
+      case 0x37: this.f = (this.f & 0x80) | 0x10; return 4;
+      case 0x3f: this.f = (this.f & 0x80) | ((this.f & 0x10) ? 0 : 0x10); return 4;
+      case 0xc0: case 0xc8: case 0xd0: case 0xd8: if (this.cond((op >> 3) & 3)) { this.pc = this.pop(); return 20; } return 8;
+      case 0xc9: this.pc = this.pop(); return 16;
+      case 0xd9: this.pc = this.pop(); this.ime = true; return 16;
+      case 0xc1: this.bc = this.pop(); return 12;
+      case 0xd1: this.de = this.pop(); return 12;
+      case 0xe1: this.hl = this.pop(); return 12;
+      case 0xf1: t = this.pop(); this.a = t >> 8; this.f = t & 0xf0; return 12;
+      case 0xc5: this.push(this.bc); return 16;
+      case 0xd5: this.push(this.de); return 16;
+      case 0xe5: this.push(this.hl); return 16;
+      case 0xf5: this.push(this.af); return 16;
+      case 0xc2: case 0xca: case 0xd2: case 0xda: t = this.fetch16(); if (this.cond((op >> 3) & 3)) { this.pc = t; return 16; } return 12;
+      case 0xc3: this.pc = this.fetch16(); return 16;
+      case 0xe9: this.pc = this.hl; return 4;
+      case 0xc4: case 0xcc: case 0xd4: case 0xdc: t = this.fetch16(); if (this.cond((op >> 3) & 3)) { this.push(this.pc); this.pc = t; return 24; } return 12;
+      case 0xcd: t = this.fetch16(); this.push(this.pc); this.pc = t; return 24;
+      case 0xc7: case 0xcf: case 0xd7: case 0xdf: case 0xe7: case 0xef: case 0xf7: case 0xff:
+        this.push(this.pc); this.pc = op & 0x38; return 16;
+      case 0xc6: this.alu(0, this.fetch()); return 8;
+      case 0xce: this.alu(1, this.fetch()); return 8;
+      case 0xd6: this.alu(2, this.fetch()); return 8;
+      case 0xde: this.alu(3, this.fetch()); return 8;
+      case 0xe6: this.alu(4, this.fetch()); return 8;
+      case 0xee: this.alu(5, this.fetch()); return 8;
+      case 0xf6: this.alu(6, this.fetch()); return 8;
+      case 0xfe: this.alu(7, this.fetch()); return 8;
+      case 0xcb: return this.cb();
+      case 0xe0: this.wb(0xff00 | this.fetch(), this.a); return 12;
+      case 0xf0: this.a = this.rb(0xff00 | this.fetch()); return 12;
+      case 0xe2: this.wb(0xff00 | this.c, this.a); return 8;
+      case 0xf2: this.a = this.rb(0xff00 | this.c); return 8;
+      case 0xea: this.wb(this.fetch16(), this.a); return 16;
+      case 0xfa: this.a = this.rb(this.fetch16()); return 16;
+      case 0xe8: this.sp = this.addSPe(); return 16;
+      case 0xf8: this.hl = this.addSPe(); return 12;
+      case 0xf9: this.sp = this.hl; return 8;
+      case 0xf3: this.ime = false; this.imeDelay = 0; return 4;
+      case 0xfb: this.imeDelay = 2; return 4;
+      default: // illegal opcode: real hardware locks up
+        this.illegal = op; this.pc = (this.pc - 1) & 0xffff; this.halted = true; this.ime = false; this.ie = 0;
+        return 4;
+    }
+  }
+
+  runFrame() {
+    this.frameReady = false;
+    let guard = 0;
+    while (!this.frameReady && guard < FRAME_CYCLES * 2) {
+      if (this.illegal >= 0) { this.tick(4); guard += 4; continue; }
+      guard += this.step();
+    }
+  }
+
+  // ---------- state ----------
+  saveState() {
+    const s = this;
+    return {
+      v: 1,
+      regs: [s.a, s.f, s.b, s.c, s.d, s.e, s.h, s.l, s.sp, s.pc, s.ime ? 1 : 0, s.imeDelay, s.halted ? 1 : 0],
+      wram: s.wram.slice(), vram: s.vram.slice(), oam: s.oam.slice(), hram: s.hram.slice(), io: s.io.slice(), ie: s.ie,
+      sram: s.sram.slice(),
+      mbc: [s.romBank, s.ramBank, s.ramEnable ? 1 : 0, s.mbcMode],
+      timers: [s.divCounter, s.ppuClock, s.ly, s.mode, s.winLine, s.lcdOffClock, s.joypSel],
+      apu: s.apu.state(),
+      sgb: {
+        pal: s.sgb.pal.map(p => p.slice()), sysPal: s.sgb.sysPal.slice(), attr: s.sgb.attr.slice(), attrFiles: s.sgb.attrFiles.slice(),
+        mask: s.sgb.mask, players: s.sgb.players, player: s.sgb.player,
+        borderTiles: s.sgb.borderTiles.slice(), borderMap: s.sgb.borderMap.slice(), borderPal: s.sgb.borderPal.slice(), borderReady: s.sgb.borderReady,
+      },
+      frame: s.frame.slice(), frameCount: s.frameCount,
+    };
+  }
+  loadState(st) {
+    const s = this, r = st.regs;
+    [s.a, s.f, s.b, s.c, s.d, s.e, s.h, s.l, s.sp, s.pc] = r; s.ime = !!r[10]; s.imeDelay = r[11]; s.halted = !!r[12];
+    s.wram.set(st.wram); s.vram.set(st.vram); s.oam.set(st.oam); s.hram.set(st.hram); s.io.set(st.io); s.ie = st.ie;
+    s.sram.set(st.sram);
+    [s.romBank, s.ramBank] = st.mbc; s.ramEnable = !!st.mbc[2]; s.mbcMode = st.mbc[3];
+    [s.divCounter, s.ppuClock, s.ly, s.mode, s.winLine, s.lcdOffClock, s.joypSel] = st.timers;
+    s.apu.load(st.apu);
+    const g = st.sgb;
+    if (g) {
+      g.pal.forEach((p, i) => s.sgb.pal[i] = p.slice()); s.sgb.sysPal.set(g.sysPal); s.sgb.attr.set(g.attr); s.sgb.attrFiles.set(g.attrFiles);
+      s.sgb.mask = g.mask; s.sgb.players = g.players; s.sgb.player = g.player;
+      s.sgb.borderTiles.set(g.borderTiles); s.sgb.borderMap.set(g.borderMap); s.sgb.borderPal.set(g.borderPal); s.sgb.borderReady = g.borderReady;
+      s.sgb.borderVersion++; s.sgb.palVersion++;
+    }
+    if (st.frame) s.frame.set(st.frame);
+    s.frameCount = st.frameCount || s.frameCount;
+    s.illegal = -1; s.lastHaltFrame = s.frameCount; s.lastJoypFrame = s.frameCount; s.stopped = false;
+    s.sramDirty = true;
+  }
+}
+
+if (typeof module !== 'undefined') module.exports = { GBCore, APU, CLOCK, FRAME_CYCLES };
+</script>
+<script>// ===== Pokémon Red/Blue (US) game library: ROM tables, RAM layout, editors, glitch fixes =====
+"use strict";
+const PKR = (function () {
+  const RAM = {
+    playerName: 0xd158, partyCount: 0xd163, partySpecies: 0xd164, partyMons: 0xd16b, partyOT: 0xd273, partyNicks: 0xd2b5,
+    dexOwned: 0xd2f7, dexSeen: 0xd30a, bagCount: 0xd31d, bagItems: 0xd31e, money: 0xd347, rivalName: 0xd34a,
+    badges: 0xd356, playerID: 0xd359, curMap: 0xd35e, yCoord: 0xd361, xCoord: 0xd362, pcItemCount: 0xd53a, pcItems: 0xd53b,
+    townVisited: 0xd70b, destMap: 0xd71a, d732: 0xd732, boxCount: 0xda80, boxSpecies: 0xda81, boxMons: 0xda96,
+    boxOT: 0xdd2a, boxNicks: 0xde06, curOpponent: 0xd059, curEnemyLvl: 0xd127, trainerNo: 0xd05d, isInBattle: 0xd057,
+    enemySpecies2: 0xcfd8, cf91: 0xcf91, grassRate: 0xd887, audioBank: 0xc0ef, audioSavedBank: 0xc0f0,
+    enemyMonSpecies: 0xcfe5, battleMonSpecies: 0xd014,
+  };
+  // char map (English Gen 1)
+  const CH = {};
+  for (let i = 0; i < 26; i++) { CH[0x80 + i] = String.fromCharCode(65 + i); CH[0xa0 + i] = String.fromCharCode(97 + i); }
+  for (let i = 0; i < 10; i++) CH[0xf6 + i] = String(i);
+  Object.assign(CH, { 0x7f: ' ', 0x9a: '(', 0x9b: ')', 0x9c: ':', 0x9d: ';', 0x9e: '[', 0x9f: ']', 0xba: 'é', 0xbb: "'d", 0xbc: "'l",
+    0xbd: "'s", 0xbe: "'t", 0xbf: "'v", 0xe0: "'", 0xe1: 'ᴾᴋ', 0xe2: 'ᴹɴ', 0xe3: '-', 0xe4: "'r", 0xe5: "'m", 0xe6: '?', 0xe7: '!', 0xe8: '.',
+    0xe9: 'ァ', 0xea: 'ゥ', 0xeb: 'ェ', 0xec: '▷', 0xed: '▶', 0xee: '▼', 0xef: '♂', 0xf0: '¥', 0xf1: '×', 0xf2: '.', 0xf3: '/', 0xf4: ',', 0xf5: '♀',
+    0x4a: 'PkMn', 0x54: 'POKé', 0x52: '<PLAYER>', 0x53: '<RIVAL>', 0x5b: 'PC', 0x5c: 'TM', 0x5d: 'TRAINER', 0x5e: 'ROCKET', 0x56: '……', 0x5f: '.',
+    0x59: '<TARGET>', 0x5a: '<USER>', 0x75: '…', 0x60: 'A', 0x61: 'B', 0x62: 'C', 0x63: 'D', 0x64: 'E', 0x65: 'F', 0x66: 'G', 0x67: 'H', 0x68: 'I', 0x69: 'V', 0x6a: 'S', 0x6b: 'L', 0x6c: 'M', 0x6d: ':', 0x6e: 'ぃ', 0x6f: 'ぅ', 0x70: '‘', 0x71: '’', 0x72: '“', 0x73: '”', 0x74: '・', 0x76: 'ぁ', 0x77: 'ぇ', 0x78: 'ぉ', 0x79: '┌', 0x7a: '─', 0x7b: '┐', 0x7c: '│', 0x7d: '└', 0x7e: '┘' });
+  const kana = 'カキクケコサシスセソタチツテトナニヌネノハヒフホマミムメモヤユヨラルレロヲンッャュョィアイウエオ';
+  function decode(bytes, maxLen) {
+    let s = '';
+    for (let i = 0; i < bytes.length && i < (maxLen || 64); i++) {
+      const b = bytes[i];
+      if (b === 0x50) break;
+      if (b === 0x00) { s += ' '; continue; }
+      if (CH[b] !== undefined) s += CH[b];
+      else if (b >= 0x01 && b <= 0x48) s += kana[(b - 1) % kana.length] || '?';
+      else s += '▯';
+    }
+    return s;
+  }
+  function encode(str, len) {
+    const rev = {}; for (const k in CH) if (CH[k].length === 1) rev[CH[k]] = +k;
+    const out = []; for (const ch of str) out.push(rev[ch] !== undefined ? rev[ch] : 0x7f);
+    while (out.length < len) out.push(0x50);
+    return out.slice(0, len);
+  }
+
+  // curated community names for glitch IDs (Red/Blue English), used for menu labels
+  const GLITCH_NAMES = {
+    0x00: "'M (00)", 0xbf: '▶ A', 0xc0: 'a', 0xc1: 'ゥ (C1)', 0xc2: 'ゥ .4', 0xc3: 'h POKé', 0xc4: 'PokéWTrainer', 0xc5: 'PkMn (C5)',
+    0xc6: 'ゥL ゥM 4', 0xc7: '♀Pゥ ゥゥT', 0xc8: 'ゥU?', 0xc9: '◣ゥ 8', 0xca: 'PC4SH', 0xcb: 'P', 0xcc: 'PkMn ◣ n', 0xcd: 'Trainer',
+    0xce: '▼ W G d', 0xcf: 'OPkMn4X', 0xd0: 'PkMn PkMn T', 0xd1: '4B 8 4 8', 0xd2: "ゥ '", 0xd3: "M p'u ゥ", 0xd4: 'Aゥ G',
+    0xd5: 'Pゥ ゥ ゥ', 0xd6: '4 h', 0xd7: 'Glitch (D7)', 0xd8: 'PkMnaPkMnゥ ♂ fPkMnk', 0xd9: 'PkMnRPkMn "', 0xda: 'B (DA)',
+    0xdb: 'Glitch (DB)', 0xdc: 'Glitch (DC)', 0xdd: "7PkMn 'v", 0xde: '-PkMn', 0xdf: '.PkMn', 0xe0: '/PkMn ▼PkMn', 0xe1: "'v",
+    0xe2: '……', 0xe3: 'ゥ (E3)', 0xe4: 'Glitch (E4)', 0xe5: 'C', 0xe6: '- -', 0xe7: 'Pゥ 4$', 0xe8: 'X', 0xe9: 'c', 0xea: 'A (EA)',
+    0xeb: 'Glitch (EB)', 0xec: 'Glitch (EC)', 0xed: 'hゥ', 0xee: '.g', 0xef: "ゥ$'M", 0xf0: 'ゥ$ (F0)', 0xf1: '94', 0xf2: 'ゥ l (F2)',
+    0xf3: 'ゥ l (F3)', 0xf4: 'ゥ$ (F4)', 0xf5: 'ゥ (F5)', 0xf6: "G'Mp", 0xf7: "'Ng'Mp", 0xf8: "'Ng ゥ$", 0xf9: '94 h', 0xfa: 'Glitch (FA)',
+    0xfb: "'M 'N gO", 0xfc: 'ゥ$ 6', 0xfd: "ゥ'M", 0xfe: "'M (FE)", 0xff: "'M (FF)",
+  };
+  // Research notes (status shown in the Glitch Dex)
+  const GLITCH_INFO = {
+    0x00: { note: "Bird/Normal. Item duplication (6th bag item +128). Hall of Fame corruption kept. Invalid growth rate: withdrawing a level 0 'M from the PC freezes.", fixes: ['pcwithdraw'], pick: true },
+    0xbf: { note: 'Normal/Normal, red-tint glitch screen.', fixes: [], pick: true },
+    0xc0: { note: 'Water type (Pokédex #061 family). Mew glitch Special 192. Becomes 4 4Hy in Yellow. Its name has no end marker, so "Wild a appeared!" crawls; keep pressing A.', fixes: [], pick: true },
+    0xc1: { note: 'Normal/Ground, family 205. Unstable front sprite corrupts the sound bank and freezes on the opponent\'s side.', fixes: ['soundbank'], pick: true },
+    0xc2: { note: 'Starts with Super Glitch (TMTRAINER effect). In R/B the game freezes after the battle unless in a cave.', fixes: ['superglitch'], pick: true },
+    0xc3: { note: 'Ghost/Poison Gengar hybrid, 6,099 lbs, evolves to Gloom at L225. Catching it opens Pokédex data that locks up unless Gengar is owned.', fixes: ['dexlock'], pick: true },
+    0xc4: { note: 'Normal/Ground, family 205. Freeze sprite on opponent\'s side. Learns glitch move 0x00 (--) at L1/11/40/55/80.', fixes: ['soundbank', 'superglitch'], pick: true },
+    0xc5: { note: 'Normal/Normal, altered Charmander cry, red-tint glitch screen. Same family as ▶ A and 4 h.', fixes: [], pick: true },
+    0xca: { note: 'Normal/Ground, family 205. Front sprite freezes the game; quiet crackling cry. Evolves to Graveler at L40.', fixes: ['soundbank'], pick: true },
+    0xd2: { note: "Normal/Ground, family #205 (like ゥ (C1)). Its 5×0 front sprite overflows memory: as the enemy it black-screens the game and as yours it freezes. Yellow's PkMn ? A turns into this when traded to Red.", fixes: ['soundbank'], pick: true },
+    0xd4: { note: 'Ghost/Poison Gengar hybrid. Its cry may freeze the game.', fixes: ['soundbank', 'dexlock'] },
+    0xd5: { note: 'Normal/Ground. Front sprite freezes when sent out.', fixes: ['soundbank'], pick: true },
+    0xd6: { note: 'Normal/Normal, red-tint glitch screen; its cry replaces the battle music.', fixes: [], pick: true },
+    0xd8: { note: 'Normal/Ground, family #205. Front sprite comes from VRAM $8E8F and back sprite from unused save RAM $BA8A, so both vary (blank on a fresh emulator save; use Settings > Fill with leftover data to see it). Its $7F palette draws the back sprite all black. Yellow\'s D8 (PKMN) is a different glitch Pokémon with a big black-box glitch screen. Pokédex #??? read from VRAM $8550. Mew-glitch number gives a Cue Ball whose Pokémon freezes the game. Catching it sends a water Pokémon sprite drifting off screen (kept). The least-documented R/B glitch Pokémon.', fixes: ['soundbank'], pick: true },
+    0xdb: { note: 'Normal/Ground. Front sprite freezes when sent out; back sprite is fine.', fixes: ['soundbank'] },
+    0xdc: { note: 'Normal/Flying Pidgeotto hybrid. Pokédex data locks up unless Pidgeotto is owned. Reported to evolve into Mew.', fixes: ['dexlock'], pick: true },
+    0xe1: { note: "Glitch type. Front sprite crashes the game; back sprite doesn't. Red-tint glitch screen. Its name isn't terminated, so you have to press A many times at its text (documented, kept).", fixes: ['soundbank'], pick: true },
+    0xe2: { note: 'Family #245: front sprite always corrupts the sound bank (crash).', fixes: ['soundbank'], pick: true },
+    0xe5: { note: "Glitch type 'C'. Front sprite crashes the game (family #245).", fixes: ['soundbank'] },
+    0xe8: { note: 'Family #245: front sprite crash (fixed). Unterminated name makes its text crawl; keep pressing A.', fixes: ['soundbank'] },
+    0xea: { note: 'Pokémaniac type, base HP 179 / Def 209. Ditto-glitch encounter gives Brock instead.', fixes: [], pick: true },
+    0xeb: { note: 'Normal/Flying Dodrio hybrid, corrupted Bulbasaur sprite; cry is the item jingle.', fixes: [], pick: true },
+    0xed: { note: 'Unknown/Unknown, family #224. Front sprite crashes the game; back sprite depends on the opponent. Its moves are TM-named glitch moves with 0 PP.', fixes: ['soundbank'], pick: true },
+    0xef: { note: 'Family #224: front sprite sound bank crash.', fixes: ['soundbank'] },
+    0xf1: { note: 'Normal/Ghost. Learns more moves than any real Pokémon, including Super Glitch. Blackout glitch screen.', fixes: ['superglitch'] },
+    0xf5: { note: 'Glitch/Glitch, family #255. Both front AND back sprites freeze the game.', fixes: ['soundbank'], pick: true },
+    0xf7: { note: "Normal/Flying Pidgeot hybrid. Pokédex entry triggers a 56 Error (kept). Mew glitch 247 gives Lance.", fixes: [], pick: true },
+    0xf9: { note: 'Normal/Ghost, sister of 94. Blackout glitch screen; Earthquake-like cry; no level-up moves. Can evolve into Mew with specific VRAM data.', fixes: [], pick: true },
+    0xff: { note: "Fire/Flying Charizard hybrid. Static cry can end the music. Can turn your Pokémon into 'M (FF) in battle (merge glitch, kept).", fixes: [], pick: true },
+  };
+
+  // Yellow glitch Pokémon that turn into these IDs when traded to Red/Blue (for search and labels)
+  const YELLOW_NAMES = { 0x00: '3TrainerPoké $', 0xc0: '4 4Hy', 0xd2: 'PkMn ? A', 0xd8: 'PKMN (D8)', 0xc3: 'ゥ ( Z4', 0xc4: 'X ゥ- xゥ', 0xf5: '▼ pゥ', 0xf7: 'PKMN (F7)', 0xf9: '$', 0xc2: "p PKMNp' '", 0xd6: 'PKMN pゥぁ ゥぇ (D6)', 0xbf: '4 4', 0xca: 'Glitch (CA)', 0xdc: 'PKMN (DC)', 0xf1: "' B' ゥ" };
+
+  class Game {
+    constructor(gb) {
+      this.gb = gb; const rom = gb.rom;
+      const find = (arr) => { const n = arr.length; outer: for (let i = 0; i < rom.length - n; i++) { for (let j = 0; j < n; j++) if (rom[i + j] !== arr[j]) continue outer; return i; } return -1; };
+      const enc = s => [...s].map(ch => ch === ' ' ? 0x7f : ch === '.' ? 0xe8 : 0x80 + ch.charCodeAt(0) - 65);
+      this.T = {
+        dexOrder: find([112, 115, 32, 35, 21, 100, 34, 80, 2, 103]),
+        monNames: find([...enc('RHYDON'), 0x50, 0x50, 0x50, 0x50, ...enc('KANGASKHAN')]),
+        baseStats: find([1, 45, 49, 49, 45, 65, 0x16, 0x03, 45, 64]),
+        moveNames: find([...enc('POUND'), 0x50, ...enc('KARATE CHOP')]),
+        itemNames: find([...enc('MASTER BALL'), 0x50, ...enc('ULTRA BALL')]),
+        growth: find([0x11, 0, 0, 0, 0x34, 10, 0, 30, 0x34, 20, 0, 70, 0x65, 0x8f, 100, 140]),
+        trainerNames: find([...enc('YOUNGSTER'), 0x50]),
+      };
+      this.T.evoPtrs = find([0xd8, 0x71]) >= 0 ? (() => { const b = find([1, 16, 0x09, 0, 7, 0x49, 13, 0x16, 20, 0x4d, 27, 0x4b]); const ptr = (b & 0x3fff) | 0x4000; for (let i = 0; i < rom.length - 1; i++) if (rom[i] === (ptr & 255) && rom[i + 1] === (ptr >> 8) && (i >> 14) === (b >> 14)) { const base = i - (0x99 - 1) * 2; if ((rom[base] | (rom[base + 1] << 8)) >= 0x4000) return base; } return -1; })() : -1;
+      const mp = find([0x10, 0x16, 0x16, 0x16, 0x12, 0x12, 0x12, 0x13, 0x13, 0x13]);
+      this.T.palRoutine = -1;
+      if (mp >= 0) { const lo = (mp & 0x3fff) | 0x4000; const ld = find([0x21, lo & 255, lo >> 8]); if (ld >= 0) this.T.palRoutine = ld - 0x13; } // DeterminePaletteIDOutOfBattle starts 19 bytes before "ld hl, MonsterPalettes"
+      this.ok = Object.values(this.T).every(v => v >= 0);
+      // Mew's base stats live in a separate place: search for its header (151, 100x5, PSYCHIC x2, 45, 64)
+      this.T.mewStats = find([151, 100, 100, 100, 100, 100, 0x18, 0x18, 45, 64]);
+      this.species = []; for (let i = 0; i < 256; i++) this.species.push(this.speciesName(i));
+      this.moves = this.readList(this.T.moveNames, 165);
+      this.items = this.readList(this.T.itemNames, 97);
+      this.trainers = this.readList(this.T.trainerNames, 47);
+    }
+    romBankAddr(bank, addr) { return bank * 0x4000 + (addr - 0x4000); }
+    readList(start, n) { const out = []; let p = start; const rom = this.gb.rom; for (let i = 0; i < n; i++) { const b = []; while (rom[p] !== 0x50 && b.length < 40) b.push(rom[p++]); p++; out.push(decode(b)); } return out; }
+    rawName(idx) { // same arithmetic the game uses (bank 7 table, (index-1)*10, wraps for 0)
+      const rom = this.gb.rom, off = this.T.monNames + (((idx - 1) & 0xff) * 10);
+      return Array.from(rom.subarray(off, off + 10));
+    }
+    speciesName(idx) {
+      if (GLITCH_NAMES[idx]) return GLITCH_NAMES[idx];
+      const n = decode(this.rawName(idx), 10);
+      return n;
+    }
+    isGlitch(idx) { return idx === 0 || idx > 190 || /MISSINGNO/.test(this.speciesName(idx)); }
+    dexNum(idx) { return this.gb.rom[this.T.dexOrder + ((idx - 1) & 0xff)]; }
+    header(idx) { // emulate GetMonHeader: dex number -> BaseStats + (dex-1)*28 (Mew separate)
+      const rom = this.gb.rom, dex = this.dexNum(idx);
+      let off;
+      if (dex === 151 && this.T.mewStats >= 0) off = this.T.mewStats;
+      else off = this.T.baseStats + (((dex - 1) & 0xff) * 28);
+      const h = rom.subarray(off, off + 28);
+      return { dex, hp: h[1], atk: h[2], def: h[3], spd: h[4], spc: h[5], type1: h[6], type2: h[7], catchRate: h[8], baseExp: h[9],
+        moves: [h[15], h[16], h[17], h[18]], growth: h[19] };
+    }
+    expForLevel(growth, lvl) {
+      const rom = this.gb.rom, o = this.T.growth + ((growth * 4) & 0xff);
+      const ab = rom[o], a = ab >> 4, b = ab & 15 || 1, c = rom[o + 1], d = rom[o + 2], e = rom[o + 3];
+      const n = lvl;
+      let exp = Math.floor(a * n * n * n / b);
+      exp += (c & 0x80 ? -(c & 0x7f) : c) * n * n;
+      exp += d * n - e;
+      return Math.max(0, Math.min(0xffffff, exp));
+    }
+    // ---- run the game's own routines on a scratch copy of the emulator (exact, including glitch arithmetic) ----
+    scratch() {
+      if (!this._scratch) { const Core = typeof GBCore !== 'undefined' ? GBCore : require('./core.js').GBCore; this._scratch = new Core(this.gb.rom, { sgb: false }); }
+      return this._scratch;
+    }
+    runRoutine(bank, pc, setup, maxSteps) {
+      const s = this.scratch();
+      s.loadState(this._snap || this.gb.saveState());
+      s.ime = false; s.halted = false; s.romBank = bank; s.wbRaw(0xffb8, bank);
+      s.readHook = new Uint8Array(0x10000); s.writeHook = new Uint8Array(0x10000); s.execHook = new Uint8Array(0x10000); s.wramGuard = null;
+      if (setup) setup(s);
+      s.push(0xdead); s.pc = pc;
+      let n = 0; const max = maxSteps || 400000;
+      while (s.pc !== 0xdead && n < max) { s.step(); n++; }
+      return n < max ? s : null;
+    }
+    measure(species) { // GetMonHeader (home $1537) + CalcExperience(L100) (16:4F6A), exactly as the game runs them
+      this._snap = this.gb.saveState();
+      try {
+        const s = this.runRoutine(0x01, 0x1537, g => g.wbRaw(0xd0b5, species));
+        if (!s) return null;
+        const hd = Array.from({ length: 28 }, (_, i) => s.rbRaw(0xd0b8 + i));
+        const e = this.runRoutine(0x16, 0x4f6a, g => { for (let i = 0; i < 28; i++) g.wbRaw(0xd0b8 + i, hd[i]); g.d = 100; });
+        const exp100 = e ? (e.rbRaw(0xff96) << 16) | (e.rbRaw(0xff97) << 8) | e.rbRaw(0xff98) : null;
+        return { hp: hd[1], atk: hd[2], def: hd[3], spd: hd[4], spc: hd[5], type1: hd[6], type2: hd[7], catchRate: hd[8], baseExp: hd[9],
+          dims: hd[10], growth: hd[19], exp100 };
+      } finally { this._snap = null; }
+    }
+    // Evolutions + learnset, parsed exactly like the game: EvolutionAfterBattle steps entry by entry
+    // (type 1 = level, 2 = item, 3 = trade; any other type is skipped outside trades and ends the check during a trade),
+    // LearnMoveFromLevelUp skips to the first $00 byte.
+    evoMoves(i) {
+      const rom = this.gb.rom, T = this.T.evoPtrs, bank = Math.floor(T / 0x4000);
+      const ep = rom[T + ((i - 1) & 255) * 2] | (rom[T + ((i - 1) & 255) * 2 + 1] << 8);
+      const rd = a => a < 0x4000 ? rom[a] : a < 0x8000 ? rom[bank * 0x4000 + a - 0x4000] : this.gb.rbRaw(a);
+      const evos = []; let p = ep;
+      for (let k = 0; k < 300; k++) {
+        const t = rd(p); if (t === 0) break;
+        if (t === 2) { evos.push({ kind: 'item', item: rd(p + 1), level: rd(p + 2), to: rd(p + 3) }); p += 4; }
+        else { evos.push({ kind: t === 1 ? 'level' : t === 3 ? 'trade' : 'invalid', type: t, level: rd(p + 1), to: rd(p + 2) }); p += 3; }
+      }
+      let q = ep; for (let k = 0; k < 4000 && rd(q) !== 0; k++) q++; q++;
+      const moves = []; for (let k = 0; k < 64; k++) { const lv = rd(q++); if (lv === 0) break; moves.push({ level: lv, move: rd(q++) }); }
+      return { ptr: ep, inRam: ep >= 0x8000, evos, moves };
+    }
+    paletteId(i) { const s = this.runRoutine(Math.floor(this.T.palRoutine / 0x4000), 0x4000 + (this.T.palRoutine & 0x3fff), g => { g.a = i; }); return s ? s.a : null; }
+    gameExp(species, level) { // exact exp for a level using the game's CalcExperience
+      this._snap = this.gb.saveState();
+      try {
+        const s = this.runRoutine(0x01, 0x1537, g => g.wbRaw(0xd0b5, species)); if (!s) return null;
+        const hd = Array.from({ length: 28 }, (_, i) => s.rbRaw(0xd0b8 + i));
+        const e = this.runRoutine(0x16, 0x4f6a, g => { for (let i = 0; i < 28; i++) g.wbRaw(0xd0b8 + i, hd[i]); g.d = level & 255; });
+        return e ? (e.rbRaw(0xff96) << 16) | (e.rbRaw(0xff97) << 8) | e.rbRaw(0xff98) : null;
+      } finally { this._snap = null; }
+    }
+    calcStat(base, dv, lvl, isHP) {
+      const v = Math.floor(((base + dv) * 2) * lvl / 100);
+      return (isHP ? v + lvl + 10 : v + 5) & 0xffff;
+    }
+    // ---- RAM helpers ----
+    r(a) { return this.gb.rbRaw(a); }
+    w(a, v) { this.gb.wbRaw(a, v & 255); }
+    r16(a) { return (this.r(a) << 8) | this.r(a + 1); }
+    w16(a, v) { this.w(a, v >> 8); this.w(a + 1, v); }
+    // ---- party ----
+    party() {
+      const n = Math.min(this.r(RAM.partyCount), 6), out = [];
+      for (let i = 0; i < n; i++) out.push(this.readMon(RAM.partyMons + i * 44, true, RAM.partyNicks + i * 11, this.r(RAM.partySpecies + i)));
+      return out;
+    }
+    readMon(base, full, nickAddr, listSpecies) {
+      const r = a => this.r(base + a), r16 = a => (r(a) << 8) | r(a + 1);
+      const m = { species: r(0), listSpecies, hp: r16(1), status: r(4), type1: r(5), type2: r(6), catchRate: r(7),
+        moves: [r(8), r(9), r(10), r(11)], otid: r16(12), exp: (r(14) << 16) | (r(15) << 8) | r(16), dvs: r16(27),
+        pp: [r(29), r(30), r(31), r(32)], level: full ? r(33) : r(3) };
+      if (full) Object.assign(m, { maxhp: r16(34), atk: r16(36), def: r16(38), spd: r16(40), spc: r16(42) });
+      m.nick = decode(Array.from({ length: 11 }, (_, i) => this.r(nickAddr + i)), 11);
+      return m;
+    }
+    buildMon(species, level, opts) {
+      opts = opts || {};
+      const h = this.header(species);
+      const dvs = opts.dvs !== undefined ? opts.dvs : 0xffff;
+      const ad = (dvs >> 12) & 15, dd = (dvs >> 8) & 15, sd = (dvs >> 4) & 15, cd = dvs & 15;
+      const hd = ((ad & 1) << 3) | ((dd & 1) << 2) | ((sd & 1) << 1) | (cd & 1);
+      const st = {
+        maxhp: this.calcStat(h.hp, hd, level, true), atk: this.calcStat(h.atk, ad, level), def: this.calcStat(h.def, dd, level),
+        spd: this.calcStat(h.spd, sd, level), spc: this.calcStat(h.spc, cd, level) };
+      let moves = opts.moves || h.moves.slice();
+      const ppOf = mv => { if (!mv) return 0; const base = this.movePP(mv); return base & 63; };
+      const b = new Uint8Array(44);
+      b[0] = species; b[1] = st.maxhp >> 8; b[2] = st.maxhp & 255; b[3] = level; b[4] = 0; b[5] = h.type1; b[6] = h.type2; b[7] = h.catchRate;
+      for (let i = 0; i < 4; i++) { b[8 + i] = moves[i] || 0; b[29 + i] = opts.pp ? opts.pp[i] : ppOf(moves[i]); }
+      const id = (this.r(RAM.playerID) << 8) | this.r(RAM.playerID + 1); b[12] = id >> 8; b[13] = id & 255;
+      let exp = opts.exp;
+      if (exp === undefined) { try { exp = this.gameExp(species, level); } catch (e) { exp = null; } if (exp == null) exp = this.expForLevel(h.growth, level); }
+      b[14] = (exp >> 16) & 255; b[15] = (exp >> 8) & 255; b[16] = exp & 255;
+      b[27] = dvs >> 8; b[28] = dvs & 255; b[33] = level;
+      b[34] = st.maxhp >> 8; b[35] = st.maxhp & 255; b[36] = st.atk >> 8; b[37] = st.atk & 255; b[38] = st.def >> 8; b[39] = st.def & 255;
+      b[40] = st.spd >> 8; b[41] = st.spd & 255; b[42] = st.spc >> 8; b[43] = st.spc & 255;
+      return b;
+    }
+    movePP(mv) { // move table: find via Pound entry (01 00 28 00 64 23)
+      if (this.T.moves === undefined) {
+        const rom = this.gb.rom; const pat = [0x01, 0x00, 0x28, 0x00, 0xff, 0x23];
+        this.T.moves = -1;
+        for (let i = 0; i < rom.length - 6; i++) if (rom[i] === 1 && rom[i + 1] === 0 && rom[i + 2] === 40 && rom[i + 3] === 0 && rom[i + 5] === 35 && rom[i + 6] === 2) { this.T.moves = i; break; }
+      }
+      if (this.T.moves < 0) return 20;
+      return this.gb.rom[this.T.moves + ((mv - 1) & 0xff) * 6 + 5];
+    }
+    nameBytes(species, nick) {
+      if (nick) return encode(nick.toUpperCase(), 11);
+      const raw = this.rawName(species); const out = raw.slice(0, 10); out.push(0x50); return out;
+    }
+    setPartyMon(slot, species, level, opts) {
+      const cnt = this.r(RAM.partyCount);
+      if (slot >= cnt) { slot = Math.min(cnt, 5); this.w(RAM.partyCount, slot + 1); }
+      const mon = this.buildMon(species, level, opts);
+      for (let i = 0; i < 44; i++) this.w(RAM.partyMons + slot * 44 + i, mon[i]);
+      this.w(RAM.partySpecies + slot, species);
+      this.w(RAM.partySpecies + this.r(RAM.partyCount), 0xff);
+      const ot = Array.from({ length: 11 }, (_, i) => this.r(RAM.playerName + i));
+      for (let i = 0; i < 11; i++) this.w(RAM.partyOT + slot * 11 + i, ot[i]);
+      const nb = this.nameBytes(species, opts && opts.nick);
+      for (let i = 0; i < 11; i++) this.w(RAM.partyNicks + slot * 11 + i, nb[i]);
+      return slot;
+    }
+    writePartyField(slot, off, bytes) { for (let i = 0; i < bytes.length; i++) this.w(RAM.partyMons + slot * 44 + off + i, bytes[i]); }
+    removePartyMon(slot) {
+      const cnt = this.r(RAM.partyCount); if (slot >= cnt) return;
+      const mv = (base, size) => { for (let s = slot; s < cnt - 1; s++) for (let i = 0; i < size; i++) this.w(base + s * size + i, this.r(base + (s + 1) * size + i)); };
+      mv(RAM.partyMons, 44); mv(RAM.partyOT, 11); mv(RAM.partyNicks, 11);
+      for (let s = slot; s < cnt - 1; s++) this.w(RAM.partySpecies + s, this.r(RAM.partySpecies + s + 1));
+      this.w(RAM.partyCount, cnt - 1); this.w(RAM.partySpecies + cnt - 1, 0xff);
+    }
+    // ---- current PC box (WRAM copy) ----
+    box() {
+      const n = Math.min(this.r(RAM.boxCount), 20), out = [];
+      for (let i = 0; i < n; i++) out.push(this.readMon(RAM.boxMons + i * 33, false, RAM.boxNicks + i * 11, this.r(RAM.boxSpecies + i)));
+      return out;
+    }
+    addBoxMon(species, level, opts) {
+      const cnt = this.r(RAM.boxCount); if (cnt >= 20) return -1;
+      const mon = this.buildMon(species, level, opts);
+      for (let i = 0; i < 33; i++) this.w(RAM.boxMons + cnt * 33 + i, mon[i]);
+      this.w(RAM.boxMons + cnt * 33 + 3, level);
+      this.w(RAM.boxSpecies + cnt, species); this.w(RAM.boxSpecies + cnt + 1, 0xff); this.w(RAM.boxCount, cnt + 1);
+      for (let i = 0; i < 11; i++) this.w(RAM.boxOT + cnt * 11 + i, this.r(RAM.playerName + i));
+      const nb = this.nameBytes(species, opts && opts.nick); for (let i = 0; i < 11; i++) this.w(RAM.boxNicks + cnt * 11 + i, nb[i]);
+      return cnt;
+    }
+    removeBoxMon(slot) {
+      const cnt = this.r(RAM.boxCount); if (slot >= cnt) return;
+      const mv = (base, size) => { for (let s = slot; s < cnt - 1; s++) for (let i = 0; i < size; i++) this.w(base + s * size + i, this.r(base + (s + 1) * size + i)); };
+      mv(RAM.boxMons, 33); mv(RAM.boxOT, 11); mv(RAM.boxNicks, 11);
+      for (let s = slot; s < cnt - 1; s++) this.w(RAM.boxSpecies + s, this.r(RAM.boxSpecies + s + 1));
+      this.w(RAM.boxCount, cnt - 1); this.w(RAM.boxSpecies + cnt - 1, 0xff);
+    }
+    // ---- items ----
+    bag() { const n = Math.min(this.r(RAM.bagCount), 20), out = []; for (let i = 0; i < n; i++) out.push({ id: this.r(RAM.bagItems + i * 2), qty: this.r(RAM.bagItems + i * 2 + 1) }); return out; }
+    setBag(list) {
+      list = list.slice(0, 20); this.w(RAM.bagCount, list.length);
+      list.forEach((it, i) => { this.w(RAM.bagItems + i * 2, it.id); this.w(RAM.bagItems + i * 2 + 1, it.qty); });
+      this.w(RAM.bagItems + list.length * 2, 0xff);
+    }
+    itemName(id) {
+      if (id >= 1 && id <= this.items.length) return this.items[id - 1];
+      if (id >= 0xc4 && id <= 0xc8) return 'HM0' + (id - 0xc3);
+      if (id >= 0xc9) return 'TM' + String(id - 0xc8).padStart(2, '0');
+      return 'Glitch item ' + id.toString(16).toUpperCase().padStart(2, '0');
+    }
+    moveName(id) { if (id === 0) return '—'; if (id <= this.moves.length) return this.moves[id - 1]; if (id >= 0xa6 && id <= 0xc3) return 'Super Glitch (' + id.toString(16).toUpperCase() + ')';
+      if (id >= 0xc4 && id <= 0xc8) return 'HM0' + (id - 0xc3) + ' (glitch move ' + id.toString(16).toUpperCase() + ')';
+      if (id >= 0xc9) return 'TM' + String(id - 0xc8).padStart(2, '0') + ' (glitch move ' + id.toString(16).toUpperCase() + ')';
+      return 'Glitch move ' + id.toString(16).toUpperCase(); }
+    // ---- money/badges/dex ----
+    getMoney() { const b = [0, 1, 2].map(i => this.r(RAM.money + i)); return +b.map(x => x.toString(16).padStart(2, '0')).join(''); }
+    setMoney(n) { n = Math.max(0, Math.min(999999, n | 0)); const s = String(n).padStart(6, '0'); for (let i = 0; i < 3; i++) this.w(RAM.money + i, parseInt(s.substr(i * 2, 2), 16)); }
+    setDexFlag(which, dex, on) {
+      const base = which === 'own' ? RAM.dexOwned : RAM.dexSeen, i = (dex - 1) & 0xff, a = base + (i >> 3), bit = 1 << (i & 7);
+      const v = this.r(a); this.w(a, on ? v | bit : v & ~bit);
+    }
+    getDexFlag(which, dex) { const base = which === 'own' ? RAM.dexOwned : RAM.dexSeen, i = (dex - 1) & 0xff; return !!(this.r(base + (i >> 3)) & (1 << (i & 7))); }
+  }
+  return { RAM, Game, decode, encode, GLITCH_NAMES, GLITCH_INFO, YELLOW_NAMES };
+})();
+if (typeof module !== 'undefined') module.exports = PKR;
+</script>
+<script>// ===== Mod engine: spawner, glitch fixes, freeze catcher, cheats =====
+"use strict";
+const MODS = (function () {
+  const RAM = (typeof PKR !== 'undefined' ? PKR : require('./gamelib.js')).RAM;
+  const VALID_AUDIO_BANKS = [0x02, 0x08, 0x1f];
+
+  class Mods {
+    constructor(gb, game) {
+      this.gb = gb; this.game = game;
+      this.fix = { soundbank: true, spritecap: true, dexlock: true, superglitch: true, pcwithdraw: true, psywave: true };
+      this.cheats = { noEncounters: false, infMoney: false, infPP: false, skipIntro: false };
+      this.gs = []; // GameShark codes {type,val,addr,on}
+      this.log = []; this.onLog = null;
+      this.pending = null; // spawn request
+      this.lastAudio = 0x02;
+      this.freeze = { enabled: true, seconds: 3, tripped: false, info: null };
+      this.stats = { soundbankBlocks: 0, dexlockSaves: 0, freezes: 0, copyBlocks: 0 };
+      this.lastBattleSpecies = 0; this.wasInBattle = false; this.dexRestore = null;
+      this.install();
+    }
+    say(msg, kind) {
+      const e = { t: Date.now(), msg, kind: kind || 'info', frame: this.gb.frameCount };
+      this.log.push(e); if (this.log.length > 300) this.log.shift();
+      if (this.onLog) this.onLog(e);
+    }
+    install() {
+      const gb = this.gb, self = this;
+      // --- spawner hook at InitBattle species check (bank 0F: ld a,[cfd8]; sub c8) ---
+      gb.execHook[0x6f50] = 1;
+      gb.execHooks[0x6f50] = (g) => {
+        if (g.romBank !== 0x0f || !self.pending || self.pending.kind !== 'wild') return;
+        const sp = self.pending.species;
+        g.wbRaw(RAM.cf91, sp); g.wbRaw(RAM.enemySpecies2, sp);
+        self.say(`Wild battle started: ${self.game.speciesName(sp)} (ID ${hex(sp)}), L${self.pending.level}`, 'spawn');
+        self.pending = null;
+        if (sp >= 200) { g.pc = 0x6f8b; return 'skip'; } // jump straight to the wild-battle path
+      };
+      // --- sprite size fix: a size nibble of 0 is treated as 256 px, so the decompressor writes far past save RAM
+      // across all of WRAM/HRAM (that's what kills the sound bank and stack). Sizes 8-15 only overflow inside save RAM
+      // (MissingNo.'s Hall of Fame corruption) and are kept. Only the 0 case is clamped to 7 tiles; pixels stay garbage.
+      const clampPx = v => v === 0 ? 56 : v;
+      for (const [addr, pcw] of [[0xd0a4, 0x2542], [0xd0a3, 0x254d]]) {
+        gb.writeHook[addr] = 1;
+        gb.writeHooks[addr] = (a, v, g) => {
+          if (!self.fix.spritecap || g.instrPC !== pcw) return v;
+          const c = clampPx(v); if (c !== v) self.spriteClamp(v, c, a); return c;
+        };
+      }
+      gb.readHook[0xd0c2] = 1; // wMonHSpriteDim read by the front-sprite loader (home $166F)
+      gb.readHooks[0xd0c2] = (a, g) => {
+        if (!self.fix.spritecap || g.instrPC !== 0x166f) return;
+        const v = g.rbRaw(a); let w = v >> 4, h = v & 15;
+        const w2 = w === 0 ? 7 : w, h2 = h === 0 ? 7 : h;
+        if (w2 !== w || h2 !== h) { self.spriteClamp(v, (w2 << 4) | h2, a); return (w2 << 4) | h2; }
+      };
+      // --- Super Glitch / TMTRAINER: CopyStringToCF4B (home $3826, store at $382B) copies an unterminated move name.
+      // Keep the TMTRAINER zone ($CF4B-$CFFF: enemy name/HP/status) scrambled; stop it before battle flags,
+      // party/items/flags, the stack and HRAM (an overlong copy there is what freezes the game).
+      gb.wramGuardPCs[0x382b] = 1;
+      gb.wramGuard = (a) => {
+        if (!self.fix.superglitch) return false;
+        if (a < 0xd000) return false;
+        self.stats.sgBlocks = (self.stats.sgBlocks || 0) + 1; self.sgThisBattle = true;
+        const now = self.gb.frameCount;
+        if (now - (self._lastSG || -999) > 120) { self._lastSG = now; self.say(`Super Glitch fix: glitch move name copy kept in the TMTRAINER zone; stopped it at ${hex(a, 4)} before party data, the stack and high RAM.`, 'fix'); }
+        return true;
+      };
+      // --- PC withdraw / level-from-exp freeze: CalcLevelFromExperience (16:4F4C) loops "inc d" until the exp
+      // for level d exceeds the Pokémon's exp. Invalid growth rates ('M (00), curve 26) never exceed it -> endless loop.
+      // If d is about to wrap past 255, exit with the level the box already stored (level 0 'M stays level 0).
+      gb.execHook[0x4f4e] = 1;
+      gb.execHooks[0x4f4e] = (g) => {
+        if (g.romBank !== 0x16 || !self.fix.pcwithdraw || g.d !== 0xff) return;
+        g.d = 1; g.pc = 0x4f68; // dec d -> level 0
+        self.say('Level calc fix: invalid growth rate would have looped forever (e.g. withdrawing level 0 \'M); kept level 0.', 'fix');
+        return 'skip';
+      };
+      // --- Skip Oak's intro: OakSpeech (01:6115) checks a leftover debug flag at 01:614C and, when set, jumps to
+      // 01:61BC, skipping the welcome speech and both naming screens. We take that jump and name you RED and BLUE.
+      gb.execHook[0x614c] = 1;
+      gb.execHooks[0x614c] = (g) => {
+        if (g.romBank !== 0x01 || !self.cheats.skipIntro) return;
+        const enc = s => { const o = []; for (const ch of s) o.push(0x80 + ch.charCodeAt(0) - 65); o.push(0x50); return o; };
+        enc('RED').forEach((b, i) => g.wbRaw(RAM.playerName + i, b));
+        enc('BLUE').forEach((b, i) => g.wbRaw(RAM.rivalName + i, b));
+        g.pc = 0x61bc;
+        self.say("Skipped Prof. Oak's intro. You're RED and your rival is BLUE.", 'spawn');
+        return 'skip';
+      };
+      // --- sound bank guard ---
+      for (const a of [RAM.audioBank, RAM.audioSavedBank]) {
+        gb.writeHook[a] = 1;
+        gb.writeHooks[a] = (addr, v, g) => {
+          if (VALID_AUDIO_BANKS.includes(v)) { if (addr === RAM.audioBank) self.lastAudio = v; return v; }
+          if (g.instrPC === 0x1f80) return v; // the game's own audio-RAM clear writes 0 here
+          if (!self.fix.soundbank) return v;
+          self.stats.soundbankBlocks++;
+          if (self.stats.soundbankBlocks % 50 === 1) self.say(`Sound bank fix: blocked corrupt value ${hex(v)} at ${hex(addr, 4)} (glitch sprite overflow). Kept ${hex(self.lastAudio)}.`, 'fix');
+          return self.lastAudio;
+        };
+      }
+    }
+    spriteClamp(from, to, addr) {
+      this.stats.copyBlocks++;
+      const now = this.gb.frameCount;
+      if (now - (this._lastClampMsg || -999) > 120) { this._lastClampMsg = now; this.say(`Sprite size fix: invalid sprite size ${hex(from)} clamped to ${hex(to)} (${addr === 0xd0c2 ? 'species header' : 'compressed sprite'}). The glitched pixels are kept.`, 'fix'); }
+    }
+    // ---- spawner ----
+    spawnWild(species, level) {
+      const g = this.gb;
+      if (g.rbRaw(RAM.isInBattle)) { this.say('Already in a battle.', 'warn'); return false; }
+      this.pending = { kind: 'wild', species: species & 255, level: level & 255 };
+      g.wbRaw(RAM.curEnemyLvl, level & 255);
+      g.wbRaw(RAM.curOpponent, (species >= 1 && species < 200) ? species : 1);
+      this.say(`Spawn queued: ${this.game.speciesName(species)} L${level}. It starts as soon as you're in the overworld.`, 'spawn');
+      return true;
+    }
+    spawnTrainer(cls, roster) {
+      const g = this.gb;
+      if (g.rbRaw(RAM.isInBattle)) { this.say('Already in a battle.', 'warn'); return false; }
+      this.pending = null;
+      g.wbRaw(RAM.trainerNo, roster & 255);
+      g.wbRaw(RAM.curOpponent, (200 + (cls & 255)) & 255);
+      this.say(`Trainer battle queued: class ${cls} roster ${roster}.`, 'spawn');
+      return true;
+    }
+    // ---- per-frame work ----
+    perFrame() {
+      const g = this.gb, game = this.game;
+      const inBattle = g.rbRaw(RAM.isInBattle);
+      // Hybrid / glitch Pokédex lockup guard: when facing a glitch Pokémon whose Pokédex page would lock up,
+      // pre-register its family as owned (the documented workaround), so catching skips the frozen Pokédex screen.
+      if (inBattle === 1 && !this.wasInBattle) {
+        const sp = g.rbRaw(RAM.enemySpecies2);
+        this.lastBattleSpecies = sp;
+        const gi = (typeof PKR !== 'undefined' ? PKR : require('./gamelib.js')).GLITCH_INFO[sp];
+        if (this.fix.dexlock && gi && gi.fixes && gi.fixes.includes('dexlock')) {
+          const dex = game.dexNum(sp);
+          if (dex >= 1 && dex <= 151 && !game.getDexFlag('own', dex)) {
+            game.setDexFlag('own', dex, true); this.stats.dexlockSaves++;
+            this.say(`Pokédex lockup fix: registered #${dex} (${game.species[this.dexToIndex(dex)] || dex}) as owned so catching ${game.speciesName(sp)} skips its frozen Pokédex page.`, 'fix');
+          }
+        }
+      }
+      if (!inBattle && this.wasInBattle && this.sgThisBattle) {
+        this.sgThisBattle = false;
+        if (this.fix.superglitch) { const v = g.rbRaw(0xcfc4); if (v & 1) { g.wbRaw(0xcfc4, v & 0xfe); this.say('Super Glitch fix: cleared the post-battle freeze flag ($CFC4 odd).', 'fix'); } }
+      }
+      this.wasInBattle = inBattle;
+      // cheats
+      if (this.cheats.infMoney) game.setMoney(999999);
+      if (this.cheats.noEncounters) g.wbRaw(RAM.grassRate, 0);
+            if (this.cheats.infPP && inBattle) for (let i = 0; i < 4; i++) { const a = 0xd02d + i; const v = g.rbRaw(a); if ((v & 63) < 5) g.wbRaw(a, (v & 0xc0) | 30); }
+      for (const c of this.gs) if (c.on) { if (c.type === 0x01 || c.type === 0x91 || c.type === 0x90 || c.type === 0x80) g.wbRaw(c.addr, c.val); }
+      // freeze catcher
+      if (this.freeze.enabled && !this.freeze.tripped) {
+        const idle = g.frameCount - Math.max(g.lastHaltFrame, g.lastJoypFrame);
+        if (g.illegal >= 0 || idle > this.freeze.seconds * 60) {
+          this.freeze.tripped = true; this.stats.freezes++;
+          const why = g.illegal >= 0 ? `illegal opcode ${hex(g.illegal)} at ${hex(g.romBank)}:${hex(g.pc, 4)}` : `game stopped responding for ${this.freeze.seconds}s near ${hex(g.romBank)}:${hex(g.pc, 4)}`;
+          this.freeze.info = { why, species: this.lastBattleSpecies, frame: g.frameCount };
+          this.say(`FREEZE CAUGHT: ${why}.`, 'freeze');
+          if (this.onFreeze) this.onFreeze(this.freeze.info);
+        }
+      }
+    }
+    dexToIndex(dex) { for (let i = 1; i < 191; i++) if (this.game.dexNum(i) === dex && !/MISSINGNO/.test(this.game.species[i])) return i; return 0; }
+    clearFreeze() { this.freeze.tripped = false; this.freeze.info = null; this.gb.lastHaltFrame = this.gb.lastJoypFrame = this.gb.frameCount; this.gb.illegal = -1; }
+    parseGS(code) {
+      code = code.replace(/[^0-9a-f]/gi, '');
+      if (code.length !== 8) return null;
+      const type = parseInt(code.substr(0, 2), 16), val = parseInt(code.substr(2, 2), 16), addr = parseInt(code.substr(6, 2) + code.substr(4, 2), 16);
+      return { code: code.toUpperCase(), type, val, addr, on: true };
+    }
+  }
+  function hex(v, n) { return '$' + v.toString(16).toUpperCase().padStart(n || 2, '0'); }
+  return { Mods, hex };
+})();
+if (typeof module !== 'undefined') module.exports = MODS;
+</script>
+<script>const TEST = {"0":{"enemy":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}},"player":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":1,"dex":0}}},"1f":{"enemy":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}},"player":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":1,"dex":0}}},"b6":{"enemy":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}},"player":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}}},"b7":{"enemy":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}},"player":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}}},"b8":{"enemy":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}},"player":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}}},"bf":{"enemy":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}},"player":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}}},"c0":{"enemy":{"off":"NO MENU","on":"NO MENU","fx":{"sb":0,"clamp":0,"dex":0}},"player":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}}},"c1":{"enemy":{"off":"NO MENU","on":"ok","fx":{"sb":0,"clamp":3,"dex":0}},"player":{"off":"FREEZE@1230","on":"ok","fx":{"sb":0,"clamp":2,"dex":0}}},"c2":{"enemy":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}},"player":{"off":"FREEZE@941","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}}},"c3":{"enemy":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":1}},"player":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}}},"c4":{"enemy":{"off":"NO MENU","on":"ok","fx":{"sb":0,"clamp":3,"dex":0}},"player":{"off":"FREEZE@1254","on":"ok","fx":{"sb":0,"clamp":2,"dex":0}}},"c5":{"enemy":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}},"player":{"off":"FREEZE@1730","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}}},"ca":{"enemy":{"off":"NO MENU","on":"ok","fx":{"sb":0,"clamp":3,"dex":0}},"player":{"off":"FREEZE@1395","on":"ok","fx":{"sb":0,"clamp":2,"dex":0}}},"d4":{"enemy":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":1}},"player":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}}},"d5":{"enemy":{"off":"NO MENU","on":"ok","fx":{"sb":0,"clamp":3,"dex":0}},"player":{"off":"FREEZE@1229","on":"ok","fx":{"sb":0,"clamp":2,"dex":0}}},"d6":{"enemy":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}},"player":{"off":"FREEZE@1568","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}}},"d8":{"enemy":{"off":"NO MENU","on":"ok","fx":{"sb":0,"clamp":3,"dex":0}},"player":{"off":"NO MENU","on":"ok","fx":{"sb":0,"clamp":2,"dex":0}}},"db":{"enemy":{"off":"NO MENU","on":"ok","fx":{"sb":0,"clamp":3,"dex":0}},"player":{"off":"FREEZE@1204","on":"ok","fx":{"sb":0,"clamp":2,"dex":0}}},"dc":{"enemy":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":1,"dex":1}},"player":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":1,"dex":0}}},"e1":{"enemy":{"off":"FREEZE@785","on":"NO MENU","fx":{"sb":0,"clamp":3,"dex":0}},"player":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":1,"dex":0}}},"e2":{"enemy":{"off":"FREEZE@378","on":"ok","fx":{"sb":0,"clamp":1,"dex":0}},"player":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}}},"e5":{"enemy":{"off":"FREEZE@378","on":"ok","fx":{"sb":0,"clamp":1,"dex":0}},"player":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}}},"e8":{"enemy":{"off":"FREEZE@378","on":"NO MENU","fx":{"sb":0,"clamp":1,"dex":0}},"player":{"off":"NO MENU","on":"NO MENU","fx":{"sb":0,"clamp":0,"dex":0}}},"ea":{"enemy":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}},"player":{"off":"FREEZE@941","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}}},"eb":{"enemy":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}},"player":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}}},"ed":{"enemy":{"off":"FREEZE@371","on":"ok","fx":{"sb":0,"clamp":1,"dex":0}},"player":{"off":"ok","on":"NO MENU","fx":{"sb":0,"clamp":2,"dex":0}}},"ef":{"enemy":{"off":"FREEZE@371","on":"ok","fx":{"sb":0,"clamp":1,"dex":0}},"player":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":2,"dex":0}}},"f1":{"enemy":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}},"player":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":1,"dex":0}}},"f5":{"enemy":{"off":"FREEZE@426","on":"ok","fx":{"sb":0,"clamp":2,"dex":0}},"player":{"off":"FREEZE@1202","on":"ok","fx":{"sb":0,"clamp":2,"dex":0}}},"f7":{"enemy":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}},"player":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}}},"f9":{"enemy":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}},"player":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":1,"dex":0}}},"ff":{"enemy":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}},"player":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}}},"d2":{"enemy":{"off":"NO MENU","on":"ok","fx":{"sb":0,"clamp":3,"dex":0}},"player":{"off":"FREEZE@1402","on":"ok","fx":{"sb":0,"clamp":2,"dex":0}}}};</script>
+<script>// ===== Glitch Lab app: rendering, audio, input, storage, rewind, mod menu =====
+"use strict";
+(function () {
+  const $ = (s, el) => (el || document).querySelector(s);
+  const h = (tag, attrs, ...kids) => {
+    const e = document.createElement(tag);
+    if (attrs) for (const k in attrs) {
+      const v = attrs[k];
+      if (k === 'class') e.className = v; else if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
+      else if (k === 'html') e.innerHTML = v; else if (v === true) e.setAttribute(k, ''); else if (v !== false && v != null) e.setAttribute(k, v);
+    }
+    for (const c of kids.flat()) if (c != null && c !== false) e.append(c.nodeType ? c : document.createTextNode(String(c)));
+    return e;
+  };
+  const hx = (v, n) => v.toString(16).toUpperCase().padStart(n || 2, '0');
+  const TYPES = { 0: 'Normal', 1: 'Fighting', 2: 'Flying', 3: 'Poison', 4: 'Ground', 5: 'Rock', 6: 'Bird', 7: 'Bug', 8: 'Ghost', 0x14: 'Fire', 0x15: 'Water', 0x16: 'Grass', 0x17: 'Electric', 0x18: 'Psychic', 0x19: 'Ice', 0x1a: 'Dragon' };
+  const typeName = t => TYPES[t] || `Type $${hx(t)}`;
+  const TOWNS = ['Pallet Town', 'Viridian City', 'Pewter City', 'Cerulean City', 'Lavender Town', 'Vermilion City', 'Celadon City', 'Fuchsia City', 'Cinnabar Island', 'Indigo Plateau', 'Saffron City'];
+  const STATUS = [[0, 'OK'], [4, 'Sleep (4)'], [8, 'Poison'], [16, 'Burn'], [32, 'Freeze'], [64, 'Paralysis']];
+  const BADGES = ['Boulder', 'Cascade', 'Thunder', 'Rainbow', 'Soul', 'Marsh', 'Volcano', 'Earth'];
+  const KEYDEF = { A: 'KeyX', B: 'KeyZ', START: 'Enter', SELECT: 'ShiftRight', RIGHT: 'ArrowRight', LEFT: 'ArrowLeft', UP: 'ArrowUp', DOWN: 'ArrowDown' };
+  const BTNBIT = { A: 1, B: 2, SELECT: 4, START: 8, RIGHT: 16, LEFT: 32, UP: 64, DOWN: 128 };
+  const PALS = {
+    original: [[0x9b, 0xbc, 0x0f], [0x8b, 0xac, 0x0f], [0x30, 0x62, 0x30], [0x0f, 0x38, 0x0f]],
+    gray: [[0xf4, 0xf4, 0xf0], [0xaa, 0xaa, 0xa6], [0x56, 0x56, 0x58], [0x10, 0x10, 0x12]],
+    lavender: [[0xf1, 0xec, 0xff], [0xb7, 0xa6, 0xec], [0x6a, 0x58, 0xb3], [0x22, 0x1a, 0x3c]],
+    sunset: [[0xff, 0xf1, 0xd6], [0xf6, 0xa6, 0x6b], [0xa1, 0x3f, 0x5b], [0x2d, 0x16, 0x2c]],
+  };
+
+  // ---------------- settings ----------------
+  const DEFAULTS = { palette: 'sgb', border: true, volume: 0.6, keys: KEYDEF, touch: 'auto', rewind: true, rewindSecs: 10,
+    freezeSecs: 3, autoRewind: false, custom: ['#e8f0d8', '#a0b890', '#506850', '#182818'], rememberRom: true, phoneBorder: false, skipIntro: false, fixes: null, mute: [false, false, false, false] };
+  let S = Object.assign({}, DEFAULTS);
+  try { Object.assign(S, JSON.parse(localStorage.getItem('glitchlab.settings') || '{}')); } catch (e) { }
+  S.keys = Object.assign({}, KEYDEF, S.keys || {});
+  const saveSettings = () => { try { localStorage.setItem('glitchlab.settings', JSON.stringify(S)); } catch (e) { } };
+
+  // ---------------- storage (IndexedDB with fallback) ----------------
+  const DB = {
+    db: null, mem: {},
+    open() {
+      return new Promise(res => {
+        try {
+          const rq = indexedDB.open('glitchlab', 1);
+          rq.onupgradeneeded = () => rq.result.createObjectStore('kv');
+          rq.onsuccess = () => { this.db = rq.result; res(true); };
+          rq.onerror = () => res(false);
+        } catch (e) { res(false); }
+      });
+    },
+    get(k) {
+      if (!this.db) return Promise.resolve(this.mem[k]);
+      return new Promise(res => { try { const rq = this.db.transaction('kv').objectStore('kv').get(k); rq.onsuccess = () => res(rq.result); rq.onerror = () => res(undefined); } catch (e) { res(undefined); } });
+    },
+    set(k, v) {
+      if (!this.db) { this.mem[k] = v; return Promise.resolve(); }
+      return new Promise(res => { try { const tx = this.db.transaction('kv', 'readwrite'); tx.objectStore('kv').put(v, k); tx.oncomplete = () => res(); tx.onerror = () => res(); } catch (e) { res(); } });
+    },
+    del(k) { if (!this.db) { delete this.mem[k]; return Promise.resolve(); } return new Promise(res => { const tx = this.db.transaction('kv', 'readwrite'); tx.objectStore('kv').delete(k); tx.oncomplete = () => res(); }); },
+  };
+
+  // ---------------- core state ----------------
+  let gb = null, game = null, mods = null, romKey = '', isPokeRed = false;
+  let paused = false, ff = false, speed = 1, rewinding = false;
+  const rewindBuf = []; let rewindTick = 0;
+  let lastT = 0, acc = 0;
+  const canvas = () => $('#screen');
+  let ctx, gameImg, borderImg, borderVer = -1, lastPalVer = -1;
+
+  // ---------------- audio ----------------
+  const Audio = {
+    ctx: null, node: null, ring: new Float32Array(32768), r: 0, w: 0, gain: null,
+    start() {
+      if (this.ctx) { if (this.ctx.state === 'suspended') this.ctx.resume(); return; }
+      try {
+        this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+        gb.apu.sampleRate = this.ctx.sampleRate;
+        this.gain = this.ctx.createGain(); this.gain.gain.value = S.volume; this.gain.connect(this.ctx.destination);
+        this.node = this.ctx.createScriptProcessor(1024, 0, 2);
+        this.node.onaudioprocess = e => {
+          const L = e.outputBuffer.getChannelData(0), R = e.outputBuffer.getChannelData(1), ring = this.ring, n = ring.length;
+          for (let i = 0; i < L.length; i++) {
+            if (this.r !== this.w) { L[i] = ring[this.r]; R[i] = ring[(this.r + 1) % n]; this.r = (this.r + 2) % n; }
+            else { L[i] = 0; R[i] = 0; }
+          }
+        };
+        this.node.connect(this.gain);
+      } catch (e) { this.ctx = null; }
+    },
+    push() {
+      const apu = gb.apu, b = apu.buf, len = apu.bufLen; apu.bufLen = 0;
+      if (!this.ctx || paused || ff || speed !== 1 || rewinding) return;
+      const n = this.ring.length;
+      let fill = (this.w - this.r + n) % n;
+      if (fill > this.ctx.sampleRate * 0.25 * 2) { this.r = (this.w - Math.floor(this.ctx.sampleRate * 0.08) * 2 + n) % n; }
+      for (let i = 0; i < len; i++) { this.ring[this.w] = b[i]; this.w = (this.w + 1) % n; }
+    },
+    setVol(v) { S.volume = v; if (this.gain) this.gain.gain.value = v; },
+  };
+
+  // ---------------- rendering ----------------
+  const c555 = c => [((c & 31) << 3) | ((c & 31) >> 2), (((c >> 5) & 31) << 3) | (((c >> 5) & 31) >> 2), (((c >> 10) & 31) << 3) | (((c >> 10) & 31) >> 2)];
+  const hexRGB = s => [parseInt(s.slice(1, 3), 16), parseInt(s.slice(3, 5), 16), parseInt(s.slice(5, 7), 16)];
+  function useBorder() { return S.palette === 'sgb' && S.border && (window.innerWidth > 700 || S.phoneBorder) && gb && gb.useSGB && gb.sgb.borderReady; }
+  function setupCanvas() {
+    const cv = canvas(), b = useBorder();
+    const w = b ? 256 : 160, hh = b ? 224 : 144;
+    if (cv.width !== w || cv.height !== hh) { cv.width = w; cv.height = hh; ctx = cv.getContext('2d'); borderVer = -1; }
+    cv.classList.toggle('noborder', !b);
+    if (!ctx) ctx = cv.getContext('2d');
+    if (!gameImg) gameImg = ctx.createImageData(160, 144);
+  }
+  function drawBorder() {
+    const s = gb.sgb; borderImg = ctx.createImageData(256, 224); const d = borderImg.data;
+    const bg = c555(s.pal[0][0]);
+    for (let ty = 0; ty < 28; ty++) for (let tx = 0; tx < 32; tx++) {
+      const e = s.borderMap[ty * 32 + tx], tile = e & 0xff, pal = ((e >> 10) & 7) - 4, hf = e & 0x4000, vf = e & 0x8000, base = tile * 32;
+      for (let r = 0; r < 8; r++) {
+        const rr = vf ? 7 - r : r, p0 = s.borderTiles[base + rr * 2], p1 = s.borderTiles[base + rr * 2 + 1], p2 = s.borderTiles[base + 16 + rr * 2], p3 = s.borderTiles[base + 16 + rr * 2 + 1];
+        for (let x = 0; x < 8; x++) {
+          const bit = hf ? x : 7 - x;
+          const ci = ((p0 >> bit) & 1) | (((p1 >> bit) & 1) << 1) | (((p2 >> bit) & 1) << 2) | (((p3 >> bit) & 1) << 3);
+          const col = ci && pal >= 0 ? c555(s.borderPal[pal * 16 + ci]) : bg;
+          const o = ((ty * 8 + r) * 256 + tx * 8 + x) * 4; d[o] = col[0]; d[o + 1] = col[1]; d[o + 2] = col[2]; d[o + 3] = 255;
+        }
+      }
+    }
+    borderVer = s.borderVersion;
+  }
+  function render() {
+    setupCanvas();
+    const d = gameImg.data, fr = gb.frame;
+    const s = gb.sgb;
+    if (S.palette === 'sgb' && gb.useSGB) {
+      if (s.mask === 1) { /* frozen: keep last image */ }
+      else {
+        const pals = s.pal.map(p => p.map(c555));
+        for (let y = 0; y < 144; y++) {
+          const arow = (y >> 3) * 20;
+          for (let x = 0; x < 160; x++) {
+            const i = y * 160 + x, o = i * 4;
+            let col;
+            if (s.mask === 2) col = [0, 0, 0]; else if (s.mask === 3) col = pals[0][0];
+            else col = pals[s.attr[arow + (x >> 3)]][fr[i]];
+            d[o] = col[0]; d[o + 1] = col[1]; d[o + 2] = col[2]; d[o + 3] = 255;
+          }
+        }
+      }
+    } else {
+      const p = S.palette === 'custom' ? S.custom.map(hexRGB) : (PALS[S.palette] || PALS.gray);
+      for (let i = 0; i < 23040; i++) { const c = p[fr[i]], o = i * 4; d[o] = c[0]; d[o + 1] = c[1]; d[o + 2] = c[2]; d[o + 3] = 255; }
+    }
+    if (useBorder()) {
+      if (borderVer !== s.borderVersion || !borderImg) drawBorder();
+      if (s.palVersion !== lastPalVer) { drawBorder(); lastPalVer = s.palVersion; }
+      ctx.putImageData(borderImg, 0, 0); ctx.putImageData(gameImg, 48, 40);
+    } else ctx.putImageData(gameImg, 0, 0);
+  }
+
+  // ---------------- main loop ----------------
+  const FPS = 59.7275;
+  function stepFrame() {
+    if (gb.illegal >= 0) { gb.frameReady = true; gb.frameCount++; }
+    else gb.runFrame();
+    if (mods) mods.perFrame();
+    if (S.rewind && (++rewindTick % 3 === 0)) {
+      rewindBuf.push(gb.saveState());
+      const max = Math.round(S.rewindSecs * FPS / 3);
+      while (rewindBuf.length > max) rewindBuf.shift();
+    }
+  }
+  function loop(t) {
+    requestAnimationFrame(loop);
+    if (!gb) return;
+    const dt = Math.min(0.1, (t - lastT) / 1000 || 0); lastT = t;
+    if (rewinding) {
+      for (let i = 0; i < 2 && rewindBuf.length > 1; i++) rewindBuf.pop();
+      const st = rewindBuf[rewindBuf.length - 1]; if (st) gb.loadState(st);
+      if (mods) mods.clearFreeze();
+      gb.apu.bufLen = 0; render(); return;
+    }
+    if (paused) return;
+    const mult = ff ? 8 : speed;
+    acc += dt * FPS * mult;
+    let n = 0; const cap = Math.max(4, Math.ceil(mult * 2));
+    while (acc >= 1 && n < cap) { stepFrame(); acc -= 1; n++; if (paused) break; }
+    if (acc > 3) acc = 0;
+    if (n) { Audio.push(); render(); }
+    if (gb.sramDirty && (t - (loop.lastSave || 0) > 2500)) { loop.lastSave = t; gb.sramDirty = false; DB.set('sram:' + romKey, gb.sram.slice()); }
+  }
+
+  // ---------------- input ----------------
+  const held = {};
+  function keyToBtn(code) { for (const b in S.keys) if (S.keys[b] === code) return b; return null; }
+  // Every source of input is tracked separately and the Game Boy buttons are rebuilt from them,
+  // so a lost "release" event can never leave a button held.
+  const keyHeld = new Set();          // game buttons held on the keyboard
+  const touchHeld = new Map();        // pointerId -> game button (or null when the finger is between buttons)
+  let rewindPtr = null;
+  function syncButtons() {
+    let b = 0;
+    keyHeld.forEach(n => { b |= BTNBIT[n]; });
+    touchHeld.forEach(n => { if (n) b |= BTNBIT[n]; });
+    if (gb) gb.buttons = b;
+    document.querySelectorAll('#touch [data-b]').forEach(el => {
+      let on = false; touchHeld.forEach(n => { if (n === el.dataset.b) on = true; });
+      el.classList.toggle('down', on || keyHeld.has(el.dataset.b));
+    });
+  }
+  function setBtn(b, on) { if (on) keyHeld.add(b); else keyHeld.delete(b); syncButtons(); }
+  function releaseAll() { keyHeld.clear(); touchHeld.clear(); rewindPtr = null; ff = false; stopRewind(); syncButtons(); updateBar(); }
+  let remapTarget = null;
+  window.addEventListener('keydown', e => {
+    if (remapTarget) { e.preventDefault(); S.keys[remapTarget] = e.code; remapTarget = null; saveSettings(); renderTab(); return; }
+    const tag = (e.target.tagName || '').toLowerCase();
+    if (tag === 'input' || tag === 'select' || tag === 'textarea') { if (keyHeld.size) { keyHeld.clear(); syncButtons(); } return; }
+    const b = keyToBtn(e.code);
+    if (b) { e.preventDefault(); if (!e.repeat) setBtn(b, true); Audio.start(); return; }
+    if (e.code === 'Space') { e.preventDefault(); ff = true; updateBar(); }
+    else if (e.code === 'Backspace' || e.code === 'KeyR') { e.preventDefault(); startRewind(); }
+    else if (e.code === 'KeyP' || e.code === 'Escape') { togglePause(); }
+    else if (/^Digit[1-6]$/.test(e.code)) { const n = +e.code.slice(5); if (e.shiftKey) saveSlot(n); else loadSlot(n); }
+  });
+  window.addEventListener('keyup', e => {
+    const b = keyToBtn(e.code); if (b) setBtn(b, false);
+    if (e.code === 'Space') { ff = false; updateBar(); }
+    if (e.code === 'Backspace' || e.code === 'KeyR') stopRewind();
+  });
+  document.addEventListener('visibilitychange', () => { if (document.hidden && gb && gb.sramDirty) { gb.sramDirty = false; DB.set('sram:' + romKey, gb.sram.slice()); } });
+  window.addEventListener('blur', releaseAll);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) releaseAll(); });
+  document.addEventListener('contextmenu', e => { if (e.target.closest && e.target.closest('#touch, #screen, #bar')) e.preventDefault(); releaseAll(); });
+  document.addEventListener('selectstart', e => { const t = e.target; if (!(t && t.closest && t.closest('input, textarea, select'))) e.preventDefault(); });
+  // finger tracking: lets you slide between D-pad buttons; any lift/cancel anywhere releases that finger
+  window.addEventListener('pointermove', e => {
+    if (!touchHeld.has(e.pointerId)) return;
+    const el = document.elementFromPoint(e.clientX, e.clientY);
+    const btn = el && el.closest ? el.closest('#touch [data-b]') : null;
+    const nb = btn ? btn.dataset.b : null;
+    if (touchHeld.get(e.pointerId) !== nb) { touchHeld.set(e.pointerId, nb); syncButtons(); }
+  });
+  const endPtr = e => { if (touchHeld.delete(e.pointerId)) syncButtons(); if (rewindPtr === e.pointerId) { rewindPtr = null; stopRewind(); } };
+  window.addEventListener('pointerup', endPtr); window.addEventListener('pointercancel', endPtr);
+  function startRewind() { if (!S.rewind || !gb || rewinding) return; rewinding = true; updateBar(); }
+  function stopRewind() { if (!rewinding) return; rewinding = false; if (rewindBuf.length) gb.loadState(rewindBuf[rewindBuf.length - 1]); updateBar(); }
+  function togglePause(force) { paused = force !== undefined ? force : !paused; updateBar(); }
+
+  // ---------------- toast & log ----------------
+  function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('show'), 2200); }
+  function addLog(e) {
+    const lb = $('#logbar'); if (!lb) return;
+    const line = h('div', { class: 'k-' + e.kind }, `${new Date(e.t).toLocaleTimeString()}  ${e.msg}`);
+    lb.prepend(line); while (lb.childNodes.length > 60) lb.lastChild.remove();
+    if (currentTab === 'Log') renderTab();
+  }
+
+  // ---------------- save states ----------------
+  async function saveSlot(n) {
+    if (!gb) return;
+    const st = gb.saveState();
+    const thumb = canvasThumb();
+    await DB.set(`state:${romKey}:${n}`, { st, thumb, t: Date.now() });
+    toast(`Saved to slot ${n}`); if (currentTab === 'States') renderTab();
+  }
+  async function loadSlot(n) {
+    const v = await DB.get(`state:${romKey}:${n}`);
+    if (!v) { toast(`Slot ${n} is empty`); return; }
+    gb.loadState(v.st); syncButtons(); mods && mods.clearFreeze(); hideFreeze(); rewindBuf.length = 0; render(); toast(`Loaded slot ${n}`);
+  }
+  function canvasThumb() { const c = document.createElement('canvas'); c.width = 160; c.height = 144; c.getContext('2d').putImageData(gameImg, 0, 0); return c.toDataURL('image/png'); }
+
+  // ---------------- freeze banner ----------------
+  function showFreeze(info) {
+    if (S.autoRewind && rewindBuf.length > 20) { rewindTo(5); toast('Freeze caught: rewound 5 seconds'); return; }
+    togglePause(true);
+    const f = $('#freeze'); f.innerHTML = '';
+    f.append(h('div', null, h('b', null, 'Freeze caught. '), info.why + '.'),
+      info.species ? h('div', { class: 'dim' }, `Last battle species: ${game.speciesName(info.species)} (${hx(info.species)})`) : null,
+      h('div', { class: 'row', style: 'margin-top:8px' },
+        h('button', { class: 'primary', onclick: () => { rewindTo(5); hideFreeze(); togglePause(false); } }, 'Rewind 5 seconds'),
+        h('button', { onclick: () => { rewindTo(10); hideFreeze(); togglePause(false); } }, 'Rewind 10 seconds'),
+        h('button', { onclick: () => { mods.clearFreeze(); hideFreeze(); togglePause(false); } }, 'Keep running')));
+    f.classList.add('show');
+  }
+  function hideFreeze() { $('#freeze').classList.remove('show'); }
+  function rewindTo(sec) {
+    const back = Math.round(sec * FPS / 3);
+    const i = Math.max(0, rewindBuf.length - 1 - back);
+    if (rewindBuf[i]) { gb.loadState(rewindBuf[i]); rewindBuf.length = i + 1; }
+    mods.clearFreeze(); render();
+  }
+
+  // ---------------- ROM loading ----------------
+  async function boot(bytes, fromStore) {
+    const title = String.fromCharCode(...bytes.subarray(0x134, 0x143)).replace(/\0/g, '').trim();
+    const sum = (bytes[0x14e] << 8) | bytes[0x14f];
+    romKey = title + ':' + sum.toString(16);
+    gb = new GBCore(bytes, { sgb: true });
+    const sram = await DB.get('sram:' + romKey);
+    if (sram && sram.length === gb.sram.length) gb.sram.set(sram);
+    isPokeRed = /POKEMON (RED|BLUE)/.test(title);
+    if (isPokeRed) {
+      game = new PKR.Game(gb);
+      if (!game.ok) isPokeRed = false;
+    }
+    if (isPokeRed) {
+      mods = new MODS.Mods(gb, game);
+      if (S.fixes) Object.assign(mods.fix, S.fixes);
+      mods.freeze.seconds = S.freezeSecs;
+      mods.cheats.skipIntro = !!S.skipIntro;
+      mods.onLog = addLog; mods.onFreeze = showFreeze;
+    }
+    gb.apu.mute = S.mute;
+    if (S.rememberRom && !fromStore) DB.set('rom', bytes);
+    $('#start').remove();
+    $('#romName').textContent = title + (isPokeRed ? '' : ' (mod menu needs Pokémon Red/Blue)');
+    addLog({ t: Date.now(), kind: 'info', msg: `Loaded ${title}. ${isPokeRed ? 'Mod menu ready.' : 'Running as a plain emulator.'}` });
+    if (/BLUE/.test(title)) addLog({ t: Date.now(), kind: 'warn', msg: 'Pokémon Blue uses the same layout as Red, but these fixes were tested on Red.' });
+    setupTouch(); renderTabs(); updateBar();
+    Audio.start();
+  }
+  function readFile(file) {
+    const fr = new FileReader();
+    fr.onload = async () => {
+      let bytes = new Uint8Array(fr.result);
+      if (bytes[0] === 0x50 && bytes[1] === 0x4b) { bytes = await unzipFirstGB(bytes); if (!bytes) { alert('No .gb file found in that zip.'); return; } }
+      if (bytes.length < 0x8000) { alert('That file is too small to be a Game Boy ROM.'); return; }
+      boot(bytes);
+    };
+    fr.readAsArrayBuffer(file);
+  }
+  async function unzipFirstGB(z) { // minimal zip reader (stored or deflate) using DecompressionStream
+    const dv = new DataView(z.buffer, z.byteOffset, z.byteLength);
+    let p = 0;
+    while (p < z.length - 30 && dv.getUint32(p, true) === 0x04034b50) {
+      const method = dv.getUint16(p + 8, true), csize = dv.getUint32(p + 18, true), nlen = dv.getUint16(p + 26, true), xlen = dv.getUint16(p + 28, true);
+      const name = new TextDecoder().decode(z.subarray(p + 30, p + 30 + nlen));
+      const data = z.subarray(p + 30 + nlen + xlen, p + 30 + nlen + xlen + csize);
+      if (/\.(gb|gbc|sgb)$/i.test(name)) {
+        if (method === 0) return data.slice();
+        if (method === 8 && 'DecompressionStream' in window) {
+          const ds = new DecompressionStream('deflate-raw');
+          const out = await new Response(new Blob([data]).stream().pipeThrough(ds)).arrayBuffer();
+          return new Uint8Array(out);
+        }
+        return null;
+      }
+      p += 30 + nlen + xlen + csize;
+    }
+    return null;
+  }
+
+  // ---------------- toolbar ----------------
+  function updateBar() {
+    const p = $('#btnPause'); if (p) p.textContent = paused ? 'Resume' : 'Pause';
+    const l = $('#speedLabel'); if (l) l.textContent = rewinding ? '◀◀' : ff ? '8×' : speed + '×';
+  }
+
+  // ---------------- species / move pickers ----------------
+  function speciesOptions(onlyGlitch) {
+    const out = [];
+    for (let i = 0; i < 256; i++) { if (onlyGlitch && !game.isGlitch(i)) continue; out.push({ v: i, label: `${hx(i)}  ${game.speciesName(i)}${PKR.YELLOW_NAMES[i] ? `  (Yellow: ${PKR.YELLOW_NAMES[i]})` : ''}` }); }
+    return out;
+  }
+  function moveOptions() { const out = []; for (let i = 0; i < 256; i++) out.push({ v: i, label: `${hx(i)}  ${game.moveName(i)}` }); return out; }
+  function itemOptions() { const out = []; for (let i = 0; i < 256; i++) out.push({ v: i, label: `${hx(i)}  ${game.itemName(i)}` }); return out; }
+  function picker(options, value, onChange, placeholder) {
+    const wrap = h('div', { class: 'pick' });
+    const cur = options.find(o => o.v === value);
+    const input = h('input', { type: 'text', value: cur ? cur.label : '', placeholder: placeholder || 'Search name or hex ID', 'aria-label': placeholder || 'Search' });
+    const list = h('div', { class: 'list', role: 'listbox' });
+    let hi = 0, shown = [];
+    const fill = q => {
+      q = q.trim().toLowerCase(); list.innerHTML = '';
+      shown = options.filter(o => !q || o.label.toLowerCase().includes(q) || hx(o.v).toLowerCase() === q.replace(/^\$|^0x/, '') || String(o.v) === q).slice(0, 300);
+      shown.forEach((o, i) => { const d = h('div', { class: i === hi ? 'hi' : '', onmousedown: ev => { ev.preventDefault(); choose(o); } }, o.label); list.append(d); });
+    };
+    const choose = o => { input.value = o.label; wrap.value = o.v; wrap.classList.remove('open'); onChange && onChange(o.v); };
+    wrap.value = value;
+    input.addEventListener('focus', () => { input.select(); hi = 0; fill(''); wrap.classList.add('open'); });
+    input.addEventListener('input', () => { hi = 0; fill(input.value); wrap.classList.add('open'); });
+    input.addEventListener('blur', () => { setTimeout(() => { wrap.classList.remove('open'); const c = options.find(o => o.v === wrap.value); if (c) input.value = c.label; }, 120); });
+    input.addEventListener('keydown', e => {
+      if (e.key === 'ArrowDown') { hi = Math.min(shown.length - 1, hi + 1); fill(input.value); e.preventDefault(); }
+      else if (e.key === 'ArrowUp') { hi = Math.max(0, hi - 1); fill(input.value); e.preventDefault(); }
+      else if (e.key === 'Enter' && shown[hi]) { choose(shown[hi]); e.preventDefault(); input.blur(); }
+    });
+    wrap.append(input, list);
+    return wrap;
+  }
+  const num = (val, min, max, attrs) => h('input', Object.assign({ type: 'number', value: val, min, max }, attrs || {}));
+  const field = (label, el) => h('label', { class: 'field' }, label, el);
+
+  // ---------------- tabs ----------------
+  const TABS = ['Party', 'PC Box', 'Items', 'Spawn', 'Glitch Dex', 'World', 'Fixes', 'RAM', 'Cheats', 'States', 'Log', 'Settings'];
+  let currentTab = 'Glitch Dex';
+  function renderTabs() {
+    const t = $('#tabs'); t.innerHTML = '';
+    for (const name of TABS) {
+      if (!isPokeRed && ['Party', 'PC Box', 'Items', 'Spawn', 'Glitch Dex', 'World', 'Fixes'].includes(name)) continue;
+      t.append(h('button', { role: 'tab', 'aria-selected': String(name === currentTab), onclick: () => { currentTab = name; renderTabs(); } }, name));
+    }
+    if (!isPokeRed && !['RAM', 'Cheats', 'States', 'Log', 'Settings'].includes(currentTab)) currentTab = 'States';
+    renderTab();
+  }
+  let ramTimer = null;
+  function renderTab() {
+    const p = $('#pane'); if (!p) return; p.innerHTML = '';
+    clearInterval(ramTimer); ramTimer = null;
+    const fn = { 'Party': tabParty, 'PC Box': tabBox, 'Items': tabItems, 'Spawn': tabSpawn, 'Glitch Dex': tabDex, 'World': tabWorld, 'Fixes': tabFixes, 'RAM': tabRam, 'Cheats': tabCheats, 'States': tabStates, 'Log': tabLog, 'Settings': tabSettings }[currentTab];
+    if (fn) fn(p);
+  }
+
+  // ----- Party -----
+  function monEditor(m, i, where) {
+    const box = h('div', { class: 'mon' });
+    let sp = m.species, moves = m.moves.slice();
+    const lvl = num(m.level, 0, 255), nick = h('input', { type: 'text', value: m.nick, maxlength: 10 });
+    const dv = m.dvs, dvIn = [dv >> 12 & 15, dv >> 8 & 15, dv >> 4 & 15, dv & 15].map(v => num(v, 0, 15, { style: 'width:56px' }));
+    const st = h('select', null, STATUS.map(([v, n]) => h('option', { value: v, selected: m.status === v || (v === 4 && !!(m.status & 7) && m.status < 8) }, n)));
+    const mvPick = moves.map((mv, k) => picker(moveOptions(), mv, v => { moves[k] = v; }, 'Move'));
+    box.append(
+      h('header', null, h('span', { class: 'name' }, `${where === 'party' ? 'Slot ' + (i + 1) : 'Box ' + (i + 1)}: ${m.nick}`), h('span', { class: 'mono dim' }, `ID ${hx(m.species)}  L${m.level}${m.maxhp !== undefined ? `  HP ${m.hp}/${m.maxhp}` : ''}`)),
+      h('div', { class: 'grid2' },
+        field('Species', picker(speciesOptions(), sp, v => { sp = v; })),
+        field('Nickname', nick),
+        field('Level', lvl),
+        field('Status', st)),
+      h('h3', null, 'Moves'), h('div', { class: 'grid2' }, mvPick),
+      h('h3', null, 'DVs (Attack, Defense, Speed, Special)'), h('div', { class: 'row' }, dvIn),
+      h('div', { class: 'row', style: 'margin-top:10px' },
+        h('button', { class: 'primary', onclick: () => {
+          const dvs = (dvIn[0].value << 12) | (dvIn[1].value << 8) | (dvIn[2].value << 4) | (dvIn[3].value & 15);
+          const opts = { moves, dvs, nick: nick.value.trim() && nick.value.trim() !== m.nick ? nick.value.trim() : (sp === m.species ? m.nick : null) };
+          if (where === 'party') { game.setPartyMon(i, sp, +lvl.value, opts); game.w(PKR.RAM.partyMons + i * 44 + 4, +st.value); }
+          else { game.removeBoxMon(i); game.addBoxMon(sp, +lvl.value, opts); }
+          toast('Applied'); renderTab();
+        } }, 'Apply changes'),
+        where === 'party' ? h('button', { onclick: () => { const b = PKR.RAM.partyMons + i * 44; game.w(b + 1, game.r(b + 34)); game.w(b + 2, game.r(b + 35)); game.w(b + 4, 0); for (let k = 0; k < 4; k++) { const mv = game.r(b + 8 + k); if (mv) game.w(b + 29 + k, game.movePP(mv) & 63); } toast('Healed'); renderTab(); } }, 'Heal') : null,
+        h('button', { class: 'ghost', onclick: () => { if (where === 'party') game.removePartyMon(i); else game.removeBoxMon(i); renderTab(); } }, 'Remove')));
+    return box;
+  }
+  function addBlock(where) {
+    let sp = 0xc1; const lvl = num(30, 0, 255);
+    return h('div', { class: 'mon' }, h('h2', null, where === 'party' ? 'Add to party' : 'Add to this box'),
+      h('div', { class: 'grid2' }, field('Species', picker(speciesOptions(), sp, v => { sp = v; })), field('Level', lvl)),
+      h('div', { class: 'row', style: 'margin-top:8px' }, h('button', { class: 'primary', onclick: () => {
+        if (where === 'party') { if (game.r(PKR.RAM.partyCount) >= 6) { toast('Party is full'); return; } game.setPartyMon(game.r(PKR.RAM.partyCount), sp, +lvl.value); }
+        else if (game.addBoxMon(sp, +lvl.value) < 0) { toast('Box is full'); return; }
+        toast(`Added ${game.speciesName(sp)}`); renderTab();
+      } }, where === 'party' ? 'Add to party' : 'Add to box')));
+  }
+  function tabParty(p) {
+    const party = game.party();
+    p.append(h('div', { class: 'row', style: 'justify-content:space-between;margin-bottom:8px' }, h('h2', null, `Party (${party.length}/6)`), h('button', { onclick: renderTab }, 'Refresh')),
+      h('p', { class: 'dim' }, 'Edits write straight into the running game. During a battle the fighting Pokémon uses a separate copy, so changes show after the battle.'));
+    party.forEach((m, i) => p.append(monEditor(m, i, 'party')));
+    p.append(h('div', { style: 'margin-top:12px' }, addBlock('party')));
+  }
+  function tabBox(p) {
+    const box = game.box();
+    p.append(h('div', { class: 'row', style: 'justify-content:space-between' }, h('h2', null, `Current PC box (${box.length}/20)`), h('button', { onclick: renderTab }, 'Refresh')),
+      h('p', { class: 'dim' }, 'This is the box that is currently open in Bill\'s PC. Save in-game afterwards so the box is written to the cartridge.'));
+    box.forEach((m, i) => p.append(monEditor(m, i, 'box')));
+    p.append(h('div', { style: 'margin-top:12px' }, addBlock('box')));
+  }
+  // ----- Items -----
+  function tabItems(p) {
+    const bag = game.bag();
+    p.append(h('div', { class: 'row', style: 'justify-content:space-between' }, h('h2', null, `Bag (${bag.length}/20)`), h('button', { onclick: renderTab }, 'Refresh')));
+    const rows = bag.map((it, i) => {
+      const q = num(it.qty, 0, 255, { style: 'width:70px' });
+      let id = it.id;
+      return h('div', { class: 'row', style: 'margin:4px 0' }, h('div', { style: 'flex:1;min-width:160px' }, picker(itemOptions(), id, v => { bag[i].id = v; })), q,
+        h('button', { class: 'ghost', 'aria-label': 'Remove item', onclick: () => { bag.splice(i, 1); game.setBag(bag); renderTab(); } }, 'Remove'),
+        (q.oninput = () => { bag[i].qty = +q.value; }, null));
+    });
+    p.append(...rows, h('div', { class: 'row', style: 'margin-top:8px' },
+      h('button', { class: 'primary', onclick: () => { game.setBag(bag); toast('Bag saved'); renderTab(); } }, 'Save bag'),
+      h('button', { onclick: () => { if (bag.length >= 20) return toast('Bag is full'); bag.push({ id: 0x28, qty: 99 }); game.setBag(bag); renderTab(); } }, 'Add item')));
+    const quick = [[1, 'Master Ball'], [0x28, 'Rare Candy'], [0x1e, 'Max Repel'], [0x10, 'Full Restore'], [0x50, 'Max Elixer'], [0x2a, 'Escape Rope']];
+    p.append(h('h3', null, 'Quick add (99 each)'), h('div', { class: 'row' }, quick.map(([id, n]) => h('button', { onclick: () => {
+      const b = game.bag(); const ex = b.find(x => x.id === id); if (ex) ex.qty = 99; else if (b.length < 20) b.push({ id, qty: 99 }); else return toast('Bag is full');
+      game.setBag(b); toast(`${n} ×99`); renderTab(); } }, n))));
+    const money = num(game.getMoney(), 0, 999999, { style: 'width:110px' });
+    p.append(h('h3', null, 'Money'), h('div', { class: 'row' }, money, h('button', { onclick: () => { game.setMoney(+money.value); toast('Money set'); } }, 'Set money')));
+    const badges = game.r(PKR.RAM.badges);
+    p.append(h('h3', null, 'Badges'), h('div', { class: 'row' }, BADGES.map((b, i) => h('label', { class: 'chk' }, h('input', { type: 'checkbox', checked: !!(badges & (1 << i)), onchange: e => { const v = game.r(PKR.RAM.badges); game.w(PKR.RAM.badges, e.target.checked ? v | (1 << i) : v & ~(1 << i)); } }), b))));
+    p.append(h('p', { class: 'dim', style: 'margin-top:10px' }, 'Item IDs above $53 are glitch items or TMs/HMs ($C4–$FF). Glitch items act unpredictably when used.'));
+  }
+  // ----- Spawn -----
+  const recent = [];
+  function tabSpawn(p) {
+    let sp = 0xc1; const lvl = num(20, 0, 255);
+    p.append(h('h2', null, 'Wild battle'),
+      h('p', { class: 'dim' }, 'Starts as soon as you are walking around (not in a menu or text). Any of the 256 IDs works, including IDs 200 and up, which the game would normally turn into a glitch Trainer.'),
+      h('div', { class: 'grid2' }, field('Species', picker(speciesOptions(), sp, v => { sp = v; })), field('Level', lvl)),
+      h('div', { class: 'row', style: 'margin-top:8px' }, h('button', { class: 'primary', onclick: () => { if (game.r(PKR.RAM.partyCount) === 0) return toast('Give yourself a Pokémon first (Party tab)'); mods.spawnWild(sp, +lvl.value); recent.unshift([sp, +lvl.value]); recent.length = Math.min(recent.length, 8); toast('Battle queued'); renderTab(); } }, 'Start wild battle')));
+    if (recent.length) p.append(h('h3', null, 'Recent'), h('div', { class: 'row' }, recent.map(([s, l]) => h('button', { onclick: () => mods.spawnWild(s, l) }, `${game.speciesName(s)} L${l}`))));
+    let cls = 0; const roster = num(1, 0, 255);
+    const clsSel = h('select', { onchange: e => { cls = +e.target.value; } }, Array.from({ length: 56 }, (_, i) => h('option', { value: i + 1 }, i < 47 ? `${i + 1}  ${game.trainers[i]}` : `${i + 1}  Glitch Trainer`)));
+    cls = 1;
+    p.append(h('h2', { style: 'margin-top:18px' }, 'Trainer battle'),
+      h('p', { class: 'dim' }, 'Pick a Trainer class and roster number. Classes past 47 and rosters past a class\'s real teams are glitch Trainers.'),
+      h('div', { class: 'grid2' }, field('Class', clsSel), field('Roster', roster)),
+      h('div', { class: 'row', style: 'margin-top:8px' }, h('button', { class: 'primary', onclick: () => { if (game.r(PKR.RAM.partyCount) === 0) return toast('Give yourself a Pokémon first'); mods.spawnTrainer(+clsSel.value, +roster.value); toast('Trainer battle queued'); } }, 'Start trainer battle')));
+  }
+  // ----- Glitch Dex -----
+  let dexFilter = 'picks', dexSel = 0xc1, dexQuery = '';
+  function dexStatus(i) {
+    const info = PKR.GLITCH_INFO[i], r = TEST[hx(i).toLowerCase()];
+    if (info && info.fixes && info.fixes.length) return 'fixed';
+    if (r) return 'safe';
+    return '';
+  }
+  function tabDex(p) {
+    const filters = [['picks', 'Your list'], ['fix', 'Needs a fix'], ['glitch', 'All glitch IDs'], ['all', 'All 256']];
+    const q = h('input', { type: 'text', value: dexQuery, placeholder: 'Search, including Yellow names', 'aria-label': 'Search glitch Pokémon', style: 'flex:1;min-width:150px' });
+    q.addEventListener('keydown', e => { if (e.key === 'Enter') { dexQuery = q.value.trim(); dexFilter = dexQuery ? 'search' : 'picks'; renderTab(); } });
+    p.append(h('div', { id: 'dexFilters' }, filters.map(([k, n]) => h('button', { 'aria-pressed': String(dexFilter === k), onclick: () => { dexFilter = k; dexQuery = ''; renderTab(); } }, n)), q));
+    p.append(h('div', { class: 'legend' }, h('span', null, h('i', { style: 'border-color:var(--ok)' }), 'Fatal bug fixed'), h('span', null, h('i', { style: 'border-color:#6b8cff99' }), 'Tested safe'), h('span', null, h('i', { style: 'border-color:var(--lav);background:var(--lav);border-radius:50%' }), 'On your list')));
+    const grid = h('div', { id: 'dexGrid', role: 'list' });
+    for (let i = 0; i < 256; i++) {
+      const info = PKR.GLITCH_INFO[i];
+      if (dexFilter === 'picks' && !(info && info.pick) && !(i === 0x1f || i === 0xb6 || i === 0xb7 || i === 0xb8)) continue;
+      if (dexFilter === 'search' && !(`${hx(i)} ${game.speciesName(i)} ${PKR.YELLOW_NAMES[i] || ''}`.toLowerCase().includes(dexQuery.toLowerCase()))) continue;
+      if (dexFilter === 'fix' && !(info && info.fixes && info.fixes.length)) continue;
+      if (dexFilter === 'glitch' && !game.isGlitch(i)) continue;
+      const cls = ['cell', dexStatus(i), info && info.pick ? 'pick' : '', i === dexSel ? 'sel' : ''].join(' ');
+      grid.append(h('div', { class: cls, role: 'listitem', tabindex: 0, title: game.speciesName(i), onclick: () => { dexSel = i; renderTab(); }, onkeydown: e => { if (e.key === 'Enter') { dexSel = i; renderTab(); } } }, hx(i), h('span', { class: 'nm' }, game.speciesName(i))));
+    }
+    p.append(grid, dexCard(dexSel));
+  }
+  function dexCard(i) {
+    const hd = game.header(i), info = PKR.GLITCH_INFO[i] || {}, r = TEST[hx(i).toLowerCase()];
+    const famIdx = mods.dexToIndex(hd.dex);
+    const card = h('div', { class: 'mon', id: 'dexCard' });
+    card.append(h('header', null, h('span', { class: 'name', style: 'font-size:16px' }, game.speciesName(i)), h('span', { class: 'mono dim' }, `ID ${hx(i)} (${i})`)));
+    if (PKR.YELLOW_NAMES[i]) card.append(h('p', { class: 'dim', style: 'margin:-2px 0 6px' }, `In Pokémon Yellow this ID is ${PKR.YELLOW_NAMES[i]}. Traded to Red, it becomes ${game.speciesName(i)}.`));
+    card.append(h('div', null,
+      h('span', { class: 'chip' }, `${typeName(hd.type1)}${hd.type2 !== hd.type1 ? ' / ' + typeName(hd.type2) : ''}`),
+      h('span', { class: 'chip' }, `Pokédex #${String(hd.dex).padStart(3, '0')}${famIdx && game.isGlitch(i) ? ' (' + game.species[famIdx] + ' family)' : ''}`),
+      h('span', { class: 'chip' }, `Catch rate ${hd.catchRate}`), h('span', { class: 'chip' }, `Growth ${hd.growth}`)));
+    const ms = game.measure(i);
+    const st = ms || hd;
+    card.append(h('table', { class: 'stats', style: 'margin:8px 0' }, h('tr', null, ['HP', 'Atk', 'Def', 'Spd', 'Spc'].map(x => h('td', { class: 'dim' }, x))), h('tr', null, [st.hp, st.atk, st.def, st.spd, st.spc].map(v => h('td', null, v)))));
+    if (ms) {
+      const w = ms.dims >> 4, hh2 = ms.dims & 15;
+      card.append(h('div', { class: 'mon', style: 'background:var(--panel-2);margin:6px 0' },
+        h('div', { class: 'dim', style: 'margin-bottom:4px' }, 'Measured by running the game\'s own code on your ROM'),
+        h('table', { class: 'stats' },
+          h('tr', null, h('td', { class: 'dim' }, 'Exp yield'), h('td', null, `${ms.baseExp}  (beating it at L${30} gives about ${Math.floor(ms.baseExp * 30 / 7)} Exp)`)),
+          h('tr', null, h('td', { class: 'dim' }, 'Exp to reach L100'), h('td', null, ms.exp100 == null ? 'calculation never finishes' : ms.exp100.toLocaleString() + (ms.exp100 > 16000000 ? '  (negative number wrapped around)' : ''))),
+          h('tr', null, h('td', { class: 'dim' }, 'Stat Exp it gives'), h('td', null, `${ms.hp} / ${ms.atk} / ${ms.def} / ${ms.spd} / ${ms.spc}  (Gen 1 "EVs" = its base stats)`)),
+          h('tr', null, h('td', { class: 'dim' }, 'Sprite size'), h('td', null, `${w}×${hh2} tiles` + ((w === 0 || hh2 === 0) ? '  (a 0 here is what crashes the game)' : (w > 7 || hh2 > 7) ? '  (bigger than 7×7: overflows into save RAM)' : ''))),
+          h('tr', null, h('td', { class: 'dim' }, 'Growth rate byte'), h('td', null, `${ms.growth}${ms.growth > 5 ? '  (invalid, reads past the real table)' : ''}`))),
+        (() => {
+          const pal = game.paletteId(i), em = game.evoMoves(i);
+          const PN = { 0x10: 'MEWMON', 0x11: 'BLUEMON', 0x12: 'REDMON', 0x13: 'CYANMON', 0x14: 'PURPLEMON', 0x15: 'BROWNMON', 0x16: 'GREENMON', 0x17: 'PINKMON', 0x18: 'YELLOWMON', 0x19: 'GREYMON' };
+          const lvl = em.evos.filter(e => e.kind === 'level' || e.kind === 'item');
+          const firstBad = em.evos.findIndex(e => e.kind === 'invalid');
+          const trades = em.evos.filter((e, k) => e.kind === 'trade' && (firstBad < 0 || k < firstBad));
+          const bad = em.evos.filter(e => e.kind === 'invalid').length;
+          const evoTxt = lvl.length ? lvl.map(e => e.kind === 'level' ? `L${e.level} → ${game.speciesName(e.to)}` : `${game.itemName(e.item)} (L${e.level}+) → ${game.speciesName(e.to)}`).join(', ') : 'none';
+          return h('table', { class: 'stats', style: 'margin-top:4px' },
+            h('tr', null, h('td', { class: 'dim' }, 'Palette ID'), h('td', null, pal == null ? '?' : `$${hx(pal)} ${PN[pal] || '(not a real palette, colors come from garbage)'}`)),
+            h('tr', null, h('td', { class: 'dim' }, 'Evolves'), h('td', { style: 'white-space:normal' }, (lvl.length || trades.length) ? `${evoTxt}${trades.length ? '; when traded: ' + trades.map(e => `L${e.level}+ → ${game.speciesName(e.to)}`).join(', ') : ''}  (first match in this order wins)` : 'does not evolve')),
+            bad ? h('tr', null, h('td', { class: 'dim' }, ''), h('td', { style: 'white-space:normal' }, `${bad} entr${bad === 1 ? 'y has an' : 'ies have'} invalid evolution type${bad === 1 ? '' : 's'}: skipped normally, and a trade stops checking at the first one`)) : null,
+            h('tr', null, h('td', { class: 'dim' }, 'Evo/move data'), h('td', null, `$${hx(em.ptr, 4)}${em.inRam ? '  (in RAM, so it changes with what is in memory)' : ''}`)),
+            h('tr', null, h('td', { class: 'dim' }, 'Level-up moves'), h('td', { style: 'white-space:normal' }, em.moves.length ? em.moves.slice(0, 24).map(m => `L${m.level} ${game.moveName(m.move)}`).join(', ') + (em.moves.length > 24 ? ` … (${em.moves.length} total)` : '') : 'none')));
+        })(),
+        (i >= 0xb6 && i <= 0xb8) ? h('p', { class: 'dim', style: 'margin:6px 0 0' }, 'This MissingNo. keeps whatever stats and types were loaded last, so these numbers change with what you fought or viewed before it.') : null));
+    }
+    if (info.note) card.append(h('p', null, info.note));
+    const fixNames = { soundbank: 'Sound bank guard', spritecap: 'Glitch sprite size fix', superglitch: 'Super Glitch fix', dexlock: 'Pokédex lockup fix', pcwithdraw: 'Level calc fix' };
+    const fx = (info.fixes || []).map(f => f === 'soundbank' ? 'spritecap' : f);
+    if (fx.length) card.append(h('div', null, h('span', { class: 'dim' }, 'Fixes that apply: '), [...new Set(fx)].map(f => h('span', { class: 'chip ok' }, fixNames[f]))));
+    if (r) {
+      const lab = s => s === 'ok' ? 'ok' : s.startsWith('FREEZE') ? 'bad' : 'warn';
+      const txt = s => s === 'ok' ? 'playable' : s.startsWith('FREEZE') ? 'froze' : 'no menu yet (stuck or slow text)';
+      card.append(h('div', { style: 'margin-top:6px' }, h('span', { class: 'dim' }, 'Tested on your ROM: '),
+        h('span', { class: 'chip ' + lab(r.enemy.off) }, `As enemy, fixes off: ${txt(r.enemy.off)}`), h('span', { class: 'chip ' + lab(r.enemy.on) }, `fixes on: ${txt(r.enemy.on)}`),
+        h('span', { class: 'chip ' + lab(r.player.off) }, `As yours, fixes off: ${txt(r.player.off)}`), h('span', { class: 'chip ' + lab(r.player.on) }, `fixes on: ${txt(r.player.on)}`)));
+    } else card.append(h('p', { class: 'dim', style: 'margin-top:6px' }, 'Not in the tested set. The general fixes and the freeze catcher still protect it.'));
+    const lvl = num(30, 0, 255);
+    card.append(h('div', { class: 'row', style: 'margin-top:10px' }, lvl,
+      h('button', { class: 'primary', onclick: () => { const c = game.r(PKR.RAM.partyCount); if (c >= 6) return toast('Party is full'); game.setPartyMon(c, i, +lvl.value); toast(`${game.speciesName(i)} joined your party`); } }, 'Add to party'),
+      h('button', { onclick: () => { if (game.addBoxMon(i, +lvl.value) < 0) return toast('Box is full'); toast('Added to box'); } }, 'Add to box'),
+      h('button', { onclick: () => { if (game.r(PKR.RAM.partyCount) === 0) return toast('Give yourself a Pokémon first'); mods.spawnWild(i, +lvl.value); toast('Battle queued'); } }, 'Fight it')));
+    return card;
+  }
+  // ----- World -----
+  function tabWorld(p) {
+    const town = h('select', null, TOWNS.map((t, i) => h('option', { value: i }, t)));
+    p.append(h('h2', null, 'Warp to a town'), h('p', { class: 'dim' }, 'Uses the game\'s own Fly warp, so it lands you outside the Pokémon Center. Works from the overworld or indoors.'),
+      h('div', { class: 'row' }, town, h('button', { class: 'primary', onclick: () => { game.w(PKR.RAM.destMap, +town.value); game.w(PKR.RAM.d732, game.r(PKR.RAM.d732) | 8); toast('Warping…'); } }, 'Warp')),
+      h('div', { class: 'row', style: 'margin-top:8px' }, h('button', { onclick: () => { game.w(PKR.RAM.townVisited, 0xff); game.w(PKR.RAM.townVisited + 1, 0x07); toast('All Fly destinations unlocked'); } }, 'Unlock all Fly destinations')));
+    p.append(h('h2', { style: 'margin-top:18px' }, 'Encounters'),
+      h('label', { class: 'chk' }, h('input', { type: 'checkbox', checked: mods.cheats.noEncounters, onchange: e => mods.cheats.noEncounters = e.target.checked }), h('span', null, 'No wild encounters in grass and caves')));
+    p.append(h('h2', { style: 'margin-top:18px' }, 'Pokédex'), h('div', { class: 'row' },
+      h('button', { onclick: () => { for (let d = 1; d <= 151; d++) game.setDexFlag('seen', d, true); toast('All 151 seen'); } }, 'Mark all seen'),
+      h('button', { onclick: () => { for (let d = 1; d <= 151; d++) { game.setDexFlag('seen', d, true); game.setDexFlag('own', d, true); } toast('All 151 owned'); } }, 'Mark all owned'),
+      h('button', { class: 'ghost', onclick: () => { for (let d = 1; d <= 151; d++) { game.setDexFlag('seen', d, false); game.setDexFlag('own', d, false); } toast('Pokédex cleared'); } }, 'Clear Pokédex')),
+      h('p', { class: 'dim', style: 'margin-top:6px' }, 'Owning a family (like Gengar for h POKé) is also what prevents hybrid Pokédex lockups.'));
+    p.append(h('h2', { style: 'margin-top:18px' }, 'Where you are'), h('p', { class: 'mono' }, `Map ${hx(game.r(PKR.RAM.curMap))}  X ${game.r(PKR.RAM.xCoord)}  Y ${game.r(PKR.RAM.yCoord)}`));
+  }
+  // ----- Fixes -----
+  function tabFixes(p) {
+    const F = [
+      ['spritecap', 'Glitch sprite size fix', 'Glitch sprites with a size of 0 get read as 256×256 and get written across all of RAM, which wrecks the sound bank, the stack and battle data (ゥ (C1), PokéWTrainer, PC4SH, hゥ, ……, ゥ (F5) and more). This clamps only that case to 7×7. Garbage pixels stay, and sizes 8–15 (MissingNo.\'s Hall of Fame corruption) are left alone.', 'copyBlocks'],
+      ['soundbank', 'Sound bank guard', 'Backup for the above: if anything writes an invalid audio bank ($C0EF/$C0F0), the last valid bank is kept, so the game can\'t jump into garbage code. Glitch songs from other corrupted sound data still play.', 'soundbankBlocks'],
+      ['superglitch', 'Super Glitch fix', 'Glitch move names have no end marker, so copying them runs through all of RAM. This keeps the TMTRAINER scramble (enemy name, HP, status) but stops the copy before battle flags, your party, the stack and high RAM. It also clears the flag that freezes the game when the battle ends.', 'sgBlocks'],
+      ['dexlock', 'Pokédex lockup fix', 'Hybrid glitch Pokémon (h POKé, Glitch (DC), \'Ng\'Mp…) open a Pokédex page that locks up when caught. When you face one, its family is registered as owned, the documented workaround.', 'dexlockSaves'],
+      ['pcwithdraw', 'Level calc fix', 'Invalid growth rates (like \'M (00)\'s curve 26) make the level-from-experience loop run forever, freezing when you withdraw a level 0 \'M. The loop now stops and keeps level 0.', null],
+    ];
+    p.append(h('div', { class: 'row', style: 'margin-bottom:10px' },
+      h('button', { onclick: () => { for (const k in mods.fix) mods.fix[k] = true; S.fixes = Object.assign({}, mods.fix); saveSettings(); renderTab(); } }, 'All fixes on'),
+      h('button', { onclick: () => { for (const k in mods.fix) mods.fix[k] = false; S.fixes = Object.assign({}, mods.fix); saveSettings(); renderTab(); } }, 'Fully authentic (all off)')));
+    for (const [k, name, desc, stat] of F) {
+      p.append(h('div', { class: 'fixrow' }, h('label', { class: 'chk' }, h('input', { type: 'checkbox', checked: mods.fix[k], onchange: e => { mods.fix[k] = e.target.checked; S.fixes = Object.assign({}, mods.fix); saveSettings(); } }),
+        h('div', null, h('b', null, name), stat ? h('span', { class: 'count' }, `  ${mods.stats[stat] || 0} catches`) : null, h('div', { class: 'dim' }, desc)))));
+    }
+    const secs = num(S.freezeSecs, 2, 30, { style: 'width:60px' });
+    p.append(h('h2', { style: 'margin-top:18px' }, 'Freeze catcher'),
+      h('p', { class: 'dim' }, 'Watches for crashes the fixes don\'t cover: bad instructions, or the game not waiting for a frame or reading buttons for a few seconds. It pauses the game and offers a rewind.'),
+      h('label', { class: 'chk' }, h('input', { type: 'checkbox', checked: mods.freeze.enabled, onchange: e => mods.freeze.enabled = e.target.checked }), 'On'),
+      h('label', { class: 'chk' }, h('input', { type: 'checkbox', checked: S.autoRewind, onchange: e => { S.autoRewind = e.target.checked; saveSettings(); } }), 'Rewind 5 seconds automatically instead of asking'),
+      h('div', { class: 'row', style: 'margin-top:6px' }, 'Trigger after', secs, 'seconds', h('button', { onclick: () => { S.freezeSecs = +secs.value; mods.freeze.seconds = S.freezeSecs; saveSettings(); toast('Saved'); } }, 'Save')),
+      h('p', { class: 'mono dim', style: 'margin-top:6px' }, `Freezes caught this session: ${mods.stats.freezes}`));
+  }
+  // ----- RAM -----
+  let ramAddr = 0xd163; const prevRam = new Uint8Array(256);
+  function tabRam(p) {
+    const addrIn = h('input', { type: 'text', value: hx(ramAddr, 4), style: 'width:80px', class: 'mono', 'aria-label': 'Address' });
+    const go = () => { const v = parseInt(addrIn.value.replace(/^\$|^0x/i, ''), 16); if (!isNaN(v)) { ramAddr = v & 0xfff0; draw(); } };
+    addrIn.addEventListener('keydown', e => { if (e.key === 'Enter') go(); });
+    const presets = isPokeRed ? [['Party', 0xd163], ['Bag', 0xd31d], ['Battle (enemy)', 0xcfd8], ['Your battler', 0xd014], ['Audio banks', 0xc0e0], ['Sprite vars', 0xd0a0], ['Pokédex flags', 0xd2f7], ['Map', 0xd350], ['Save RAM', 0xa000]] : [['WRAM', 0xc000], ['HRAM', 0xff80]];
+    const view = h('div', { id: 'ram' });
+    p.append(h('div', { class: 'row', style: 'margin-bottom:8px' }, h('button', { onclick: () => { ramAddr = (ramAddr - 0x100) & 0xffff; draw(); } }, '−$100'), addrIn, h('button', { onclick: go }, 'Go'), h('button', { onclick: () => { ramAddr = (ramAddr + 0x100) & 0xffff; draw(); } }, '+$100')),
+      h('div', { class: 'row', style: 'margin-bottom:8px' }, presets.map(([n, a]) => h('button', { onclick: () => { ramAddr = a & 0xfff0; addrIn.value = hx(ramAddr, 4); draw(); } }, n))),
+      view, h('p', { class: 'dim', style: 'margin-top:8px' }, 'Click a byte to change it. Values that changed since the last refresh are highlighted. Updates 10 times a second.'));
+    function draw() {
+      addrIn.value = hx(ramAddr, 4);
+      const frag = document.createDocumentFragment();
+      for (let r = 0; r < 16; r++) {
+        const base = (ramAddr + r * 16) & 0xffff;
+        frag.append(h('span', { class: 'dim' }, hx(base, 4) + '  '));
+        for (let c = 0; c < 16; c++) {
+          const a = (base + c) & 0xffff, v = gb.rbRaw(a), idx = r * 16 + c, ch = prevRam[idx] !== v;
+          prevRam[idx] = v;
+          frag.append(h('span', { class: 'b' + (ch ? ' ch' : ''), 'data-a': a, onclick: () => { releaseAll(); const nv = prompt(`New value for $${hx(a, 4)} (hex)`, hx(gb.rbRaw(a))); if (nv !== null && /^[0-9a-f]{1,2}$/i.test(nv.trim())) { gb.wb(a, parseInt(nv, 16)); draw(); } } }, hx(v)), c === 7 ? '  ' : ' ');
+        }
+        frag.append('\n');
+      }
+      view.innerHTML = ''; view.append(frag);
+    }
+    draw(); ramTimer = setInterval(() => { if (!paused) draw(); }, 100);
+  }
+  // ----- Cheats -----
+  function tabCheats(p) {
+    const code = h('input', { type: 'text', placeholder: '01FF47D3', class: 'mono', style: 'width:140px', 'aria-label': 'GameShark code' });
+    p.append(h('h2', null, 'GameShark codes'), h('p', { class: 'dim' }, 'Type 01VVAAAA codes (value VV written to address AAAA every frame). Several codes can be on at once.'),
+      h('div', { class: 'row' }, code, h('button', { class: 'primary', onclick: () => { const c = mods.parseGS(code.value); if (!c) return toast('Codes are 8 hex digits'); mods.gs.push(c); renderTab(); } }, 'Add code')));
+    if (!mods.gs.length) p.append(h('p', { class: 'dim', style: 'margin-top:8px' }, 'No codes yet.'));
+    mods.gs.forEach((c, i) => p.append(h('div', { class: 'row', style: 'margin-top:6px' }, h('label', { class: 'chk' }, h('input', { type: 'checkbox', checked: c.on, onchange: e => c.on = e.target.checked }), h('span', { class: 'mono' }, c.code)),
+      h('span', { class: 'dim mono' }, `writes $${hx(c.val)} to $${hx(c.addr, 4)}`), h('button', { class: 'ghost', onclick: () => { mods.gs.splice(i, 1); renderTab(); } }, 'Remove'))));
+    p.append(h('h2', { style: 'margin-top:18px' }, 'Built-in cheats'),
+      h('label', { class: 'chk' }, h('input', { type: 'checkbox', checked: mods.cheats.skipIntro, onchange: e => { mods.cheats.skipIntro = S.skipIntro = e.target.checked; saveSettings(); } }),
+        h('span', null, 'Skip Prof. Oak\'s intro on New Game', h('div', { class: 'dim' }, 'Jumps past the welcome speech and both naming screens. You\'re named RED and your rival BLUE. Takes effect the next time you pick New Game.'))),
+      h('label', { class: 'chk' }, h('input', { type: 'checkbox', checked: mods.cheats.infMoney, onchange: e => mods.cheats.infMoney = e.target.checked }), '¥999,999 money'),
+      h('label', { class: 'chk' }, h('input', { type: 'checkbox', checked: mods.cheats.infPP, onchange: e => mods.cheats.infPP = e.target.checked }), 'Infinite PP in battle'),
+      h('label', { class: 'chk' }, h('input', { type: 'checkbox', checked: mods.cheats.noEncounters, onchange: e => mods.cheats.noEncounters = e.target.checked }), 'No wild encounters'));
+  }
+  // ----- States -----
+  async function tabStates(p) {
+    p.append(h('h2', null, 'Save states'), h('p', { class: 'dim' }, 'Save with Shift+1–6, load with 1–6. Hold R or Backspace to rewind, hold Space to fast-forward.'));
+    const grid = h('div', { class: 'slots' }); p.append(grid);
+    for (let n = 1; n <= 6; n++) {
+      const v = await DB.get(`state:${romKey}:${n}`);
+      const img = h('img', { alt: v ? `Slot ${n} preview` : '', style: 'width:100%;image-rendering:pixelated;border-radius:4px;background:#000;aspect-ratio:160/144;display:block;margin-bottom:6px' });
+      if (v) img.src = v.thumb;
+      grid.append(h('div', { class: 'slot' }, img, h('div', { class: 'row', style: 'justify-content:space-between' }, h('b', null, `Slot ${n}`), h('span', { class: 'dim', style: 'font-size:11px' }, v ? new Date(v.t).toLocaleString() : 'Empty')),
+        h('div', { class: 'row', style: 'margin-top:6px' }, h('button', { onclick: () => saveSlot(n) }, 'Save'), h('button', { disabled: !v, onclick: () => loadSlot(n) }, 'Load'))));
+    }
+    p.append(h('h2', { style: 'margin-top:18px' }, 'Cartridge save (.sav)'),
+      h('p', { class: 'dim' }, 'Your in-game save is stored in this browser automatically. Export it to keep a copy or use it in another emulator.'),
+      h('div', { class: 'row' },
+        h('button', { onclick: () => download(gb.sram.slice(), (romKey.split(':')[0] || 'game') + '.sav') }, 'Export .sav'),
+        h('button', { onclick: () => pickFile('.sav', b => { if (b.length < gb.sram.length) { const n = new Uint8Array(gb.sram.length); n.set(b); b = n; } gb.sram.set(b.subarray(0, gb.sram.length)); DB.set('sram:' + romKey, gb.sram.slice()); toast('Save imported. Reset the game to load it.'); }) }, 'Import .sav'),
+        h('button', { onclick: () => { releaseAll(); if (confirm('Reset the game? Unsaved progress since your last in-game save is lost.')) { gb.reset(); rewindBuf.length = 0; mods && mods.clearFreeze(); hideFreeze(); } } }, 'Reset game')));
+  }
+  function download(bytes, name) { const a = h('a', { href: URL.createObjectURL(new Blob([bytes])), download: name }); document.body.append(a); a.click(); a.remove(); }
+  function pickFile(accept, cb) { const i = h('input', { type: 'file', accept }); i.onchange = () => { const f = i.files[0]; if (!f) return; const r = new FileReader(); r.onload = () => cb(new Uint8Array(r.result)); r.readAsArrayBuffer(f); }; i.click(); }
+  // ----- Log -----
+  function tabLog(p) {
+    p.append(h('h2', null, 'Lab log'), h('p', { class: 'dim' }, 'Every fix the mod engine applies, every spawn and every caught freeze.'));
+    const list = h('div', { class: 'mono', style: 'font-size:12px' });
+    (mods ? mods.log.slice().reverse() : []).forEach(e => list.append(h('div', { class: 'k-' + e.kind, style: 'padding:2px 0' }, `${new Date(e.t).toLocaleTimeString()}  ${e.msg}`)));
+    p.append(list);
+  }
+  // ----- Settings -----
+  function tabSettings(p) {
+    const pal = h('select', { onchange: e => { S.palette = e.target.value; saveSettings(); borderVer = -1; renderTab(); } },
+      [['sgb', 'Super Game Boy color'], ['original', 'Original green'], ['gray', 'Gray'], ['lavender', 'Lavender'], ['sunset', 'Sunset'], ['custom', 'Custom']].map(([v, n]) => h('option', { value: v, selected: S.palette === v }, n)));
+    p.append(h('h2', null, 'Display'), h('div', { class: 'row' }, pal,
+      h('label', { class: 'chk' }, h('input', { type: 'checkbox', checked: S.border, onchange: e => { S.border = e.target.checked; saveSettings(); } }), 'Super Game Boy border'),
+      h('label', { class: 'chk' }, h('input', { type: 'checkbox', checked: S.phoneBorder, onchange: e => { S.phoneBorder = e.target.checked; saveSettings(); } }), 'Show the border on small screens too')));
+    if (S.palette === 'custom') p.append(h('div', { class: 'row', style: 'margin-top:8px' }, S.custom.map((c, i) => h('input', { type: 'color', value: c, 'aria-label': `Shade ${i + 1}`, oninput: e => { S.custom[i] = e.target.value; saveSettings(); } }))));
+    const vol = h('input', { type: 'range', min: 0, max: 1, step: 0.05, value: S.volume, oninput: e => { Audio.setVol(+e.target.value); saveSettings(); } });
+    p.append(h('h2', { style: 'margin-top:18px' }, 'Sound'), h('div', { class: 'row' }, 'Volume', vol),
+      h('div', { class: 'row', style: 'margin-top:6px' }, ['Pulse 1', 'Pulse 2', 'Wave', 'Noise'].map((n, i) => h('label', { class: 'chk' }, h('input', { type: 'checkbox', checked: !S.mute[i], onchange: e => { S.mute[i] = !e.target.checked; gb.apu.mute = S.mute; saveSettings(); } }), n))),
+      h('p', { class: 'dim' }, 'Turning channels off is handy for picking apart glitch cries and glitch songs.'));
+    p.append(h('h2', { style: 'margin-top:18px' }, 'Controls'), h('div', { class: 'grid2' }, Object.keys(KEYDEF).map(b => h('div', { class: 'row', style: 'justify-content:space-between' }, h('span', null, b[0] + b.slice(1).toLowerCase()),
+      h('button', { onclick: () => { remapTarget = b; renderTab(); } }, remapTarget === b ? 'Press a key…' : h('kbd', null, (S.keys[b] || '').replace(/^Key|^Digit|^Arrow/, '')))))),
+      h('div', { class: 'row', style: 'margin-top:8px' }, 'On-screen buttons', h('select', { onchange: e => { S.touch = e.target.value; saveSettings(); setupTouch(); } }, [['auto', 'Touch screens only'], ['on', 'Always'], ['off', 'Never']].map(([v, n]) => h('option', { value: v, selected: S.touch === v }, n)))),
+      h('p', { class: 'dim', style: 'margin-top:6px' }, 'Hold Space to fast-forward, hold R or Backspace to rewind, P pauses.'));
+    const rs = num(S.rewindSecs, 3, 60, { style: 'width:60px' });
+    p.append(h('h2', { style: 'margin-top:18px' }, 'Rewind'), h('label', { class: 'chk' }, h('input', { type: 'checkbox', checked: S.rewind, onchange: e => { S.rewind = e.target.checked; rewindBuf.length = 0; saveSettings(); } }), 'Keep a rewind buffer'),
+      h('div', { class: 'row', style: 'margin-top:6px' }, 'Length', rs, 'seconds', h('button', { onclick: () => { S.rewindSecs = +rs.value; saveSettings(); toast('Saved'); } }, 'Save')));
+    p.append(h('h2', { style: 'margin-top:18px' }, 'Cartridge leftover data'),
+      h('p', { class: 'dim' }, 'Bank 0 of the save chip from $BA8A to $BFFF is never used by the game. On a real cartridge it holds leftover junk; in an emulator it starts as zeros. The #205 family (ゥ (C1), PokéWTrainer, PkMnaPkMnゥ ♂ fPkMnk, ゥ \' …) reads its back sprite from $BA8A, so it is blank until this area has data.'),
+      h('div', { class: 'row' },
+        h('button', { onclick: () => { for (let a = 0x1a8a; a < 0x2000; a++) gb.sram[a] = (Math.random() * 256) | 0; gb.sramDirty = true; toast('Filled $BA8A–$BFFF with leftover-style data'); } }, 'Fill with leftover data'),
+        h('button', { class: 'ghost', onclick: () => { for (let a = 0x1a8a; a < 0x2000; a++) gb.sram[a] = 0; gb.sramDirty = true; toast('Cleared $BA8A–$BFFF'); } }, 'Clear it')),
+      h('p', { class: 'dim', style: 'margin-top:6px' }, 'This only touches unused bytes, so your save file is safe. The new sprite shows the next time the Pokémon is sent out.'));
+    p.append(h('h2', { style: 'margin-top:18px' }, 'ROM'), h('label', { class: 'chk' }, h('input', { type: 'checkbox', checked: S.rememberRom, onchange: e => { S.rememberRom = e.target.checked; saveSettings(); if (!e.target.checked) DB.del('rom'); else if (gb) DB.set('rom', gb.rom); } }), 'Remember the ROM in this browser so it loads automatically next time'),
+      h('p', { class: 'dim' }, 'The ROM stays on this computer. It is never part of this HTML file.'));
+  }
+
+  // ---------------- touch controls ----------------
+  function setupTouch() {
+    const t = $('#touch'); const show = S.touch === 'on' || (S.touch === 'auto' && matchMedia('(pointer: coarse)').matches);
+    t.classList.toggle('show', show);
+    if (t.dataset.ready) return; t.dataset.ready = 1;
+    t.addEventListener('pointerdown', e => {
+      const btn = e.target.closest('[data-b]'); if (!btn) return;
+      e.preventDefault();
+      if (btn.hasPointerCapture && btn.hasPointerCapture(e.pointerId)) btn.releasePointerCapture(e.pointerId);
+      touchHeld.set(e.pointerId, btn.dataset.b); syncButtons(); Audio.start();
+    });
+    // stop the browser from scrolling, zooming or selecting while a thumb is on the controls
+    t.addEventListener('touchstart', e => e.preventDefault(), { passive: false });
+    t.addEventListener('touchmove', e => e.preventDefault(), { passive: false });
+  }
+
+  // ---------------- boot UI ----------------
+  async function main() {
+    await DB.open();
+    ctx = canvas().getContext('2d');
+    $('#btnPause').onclick = () => togglePause();
+    $('#btnFF').onclick = () => { speed = speed === 1 ? 2 : speed === 2 ? 4 : speed === 4 ? 0.5 : 1; updateBar(); };
+    const rw = $('#btnRewind');
+    rw.addEventListener('pointerdown', e => { e.preventDefault(); rewindPtr = e.pointerId; startRewind(); }); rw.addEventListener('contextmenu', e => e.preventDefault());
+    $('#btnSave').onclick = () => saveSlot(1); $('#btnLoad').onclick = () => loadSlot(1);
+    $('#btnShot').onclick = () => { const a = h('a', { href: canvas().toDataURL('image/png'), download: `glitch-lab-${Date.now()}.png` }); document.body.append(a); a.click(); a.remove(); };
+    const drop = $('#drop'), fileIn = $('#romFile');
+    drop.onclick = () => fileIn.click();
+    drop.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') fileIn.click(); };
+    fileIn.onchange = () => fileIn.files[0] && readFile(fileIn.files[0]);
+    drop.addEventListener('dragover', e => { e.preventDefault(); drop.classList.add('over'); });
+    drop.addEventListener('dragleave', () => drop.classList.remove('over'));
+    drop.addEventListener('drop', e => { e.preventDefault(); drop.classList.remove('over'); if (e.dataTransfer.files[0]) readFile(e.dataTransfer.files[0]); });
+    const sk = $('#skipIntroStart'); if (sk) { sk.checked = !!S.skipIntro; sk.onchange = () => { S.skipIntro = sk.checked; saveSettings(); }; }
+    const stored = S.rememberRom ? await DB.get('rom') : null;
+    if (stored) {
+      const title = String.fromCharCode(...stored.subarray(0x134, 0x143)).replace(/\0/g, '').trim();
+      $('#resume').append(h('button', { class: 'primary', onclick: () => boot(stored, true) }, `Continue with ${title}`));
+    }
+    requestAnimationFrame(loop);
+  }
+  // console access for tinkering: GlitchLab.gb (emulator), GlitchLab.game (RAM helpers), GlitchLab.mods
+  window.GlitchLab = { get gb() { return gb; }, get game() { return game; }, get mods() { return mods; }, render: () => render() };
+  window.addEventListener('DOMContentLoaded', main);
+})();
+</script>
+</body>
+</html>
