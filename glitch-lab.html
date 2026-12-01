@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#24212b">
-<title>Glitch Lab: Pokémon Red emulator + mod menu</title>
+<title>Glitch Lab: Pokémon Red & Yellow emulator + mod menu</title>
 <style>:root {
   --bg: #24212b;          /* SNES console shadow plum */
   --panel: #312d3a;
@@ -168,15 +168,53 @@ kbd { font-family: var(--mono); font-size: 11px; border: 1px solid var(--line); 
 button, #touch button { touch-action: manipulation; }
 #touch button { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+
+/* ---------- Battle Arena ---------- */
+#arena { position: fixed; inset: 0; z-index: 30; background: var(--bg); overflow: auto; display: none; }
+#arena.show { display: block; }
+.ar-top { position: sticky; top: 0; z-index: 2; display: flex; gap: 10px; align-items: center; padding: 10px 16px; background: #2a2632; border-bottom: 1px solid var(--line); }
+.ar-top h1 { font-size: 17px; margin: 0; font-weight: 600; }
+.ar-top .grow { flex: 1; }
+.ar-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr)); gap: 12px; padding: 16px; }
+.ar-card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-lg); padding: 14px; min-width: 0; }
+.ar-card h2 { font-size: 15px; margin: 0 0 10px; color: var(--lav); font-weight: 600; }
+.ar-wide { grid-column: 1 / -1; }
+.ar-rooms { display: grid; gap: 6px; }
+.ar-room { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; gap: 12px; align-items: center; padding: 8px 10px; background: var(--panel-2); border-radius: var(--r-sm); }
+.ar-code { font: 600 44px/1.1 var(--mono); letter-spacing: .12em; color: var(--lav); margin: 6px 0 12px; user-select: all; }
+.ar-moves { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+.ar-moves select { width: 100%; }
+.ar-battle { display: grid; grid-template-columns: minmax(0, 520px) minmax(0, 1fr); gap: 18px; padding: 16px; align-items: start; }
+.ar-left { display: grid; gap: 8px; }
+.ar-screen { width: 100%; aspect-ratio: 160 / 144; image-rendering: pixelated; border-radius: var(--r-sm); background: #000; display: block; }
+.ar-mon { min-height: 38px; display: grid; gap: 4px; }
+.ar-hp { height: 7px; border-radius: 4px; background: #1d1a23; overflow: hidden; }
+.ar-hp i { display: block; height: 100%; transition: width .4s; }
+.ar-right { display: grid; gap: 10px; min-width: 0; }
+.ar-right h3 { font-size: 13px; margin: 4px 0 0; color: var(--ink-dim); font-weight: 600; }
+.ar-ctl { background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-lg); padding: 12px; display: grid; gap: 10px; }
+.ar-ctl p { margin: 0; }
+.ar-movebtns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.ar-move { display: grid; text-align: left; padding: 10px 12px; gap: 2px; }
+.ar-move b { font-size: 15px; }
+.ar-party { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 6px; }
+.ar-party button { display: grid; text-align: left; gap: 1px; }
+.ar-party button:disabled, .ar-move:disabled { opacity: .45; cursor: not-allowed; }
+.ar-log { background: #1d1a23; border-radius: var(--r-sm); padding: 8px 10px; max-height: 300px; overflow: auto; font: 12.5px/1.5 var(--mono); }
+@media (max-width: 760px) {
+  .ar-battle { grid-template-columns: minmax(0, 1fr); padding: 10px; }
+  .ar-room { grid-template-columns: minmax(0, 1fr) auto; }
+  .ar-code { font-size: 34px; }
+}
 </style>
 </head>
 <body>
 <div id="start">
   <div class="card">
-    <h1>Glitch Lab<small>A Game Boy emulator with a glitch-Pokémon mod menu, built for Pokémon Red.</small></h1>
+    <h1>Glitch Lab<small>A Game Boy emulator with a glitch-Pokémon mod menu and Battle Arena, built for Pokémon Red and Yellow.</small></h1>
     <div id="drop" tabindex="0" role="button" aria-label="Load ROM">
-      <p><b>Load your Pokémon Red ROM</b></p>
-      <p class="dim">Click to choose a .gb file (or the .zip it came in), or drag it here.</p>
+      <p><b>Load your Pokémon Red or Yellow ROM</b></p>
+      <p class="dim">Click to choose a .gb or .gbc file (or the .zip it came in), or drag it here.</p>
     </div>
     <input id="romFile" type="file" accept=".gb,.gbc,.sgb,.zip" hidden>
     <div id="resume" class="row"></div>
@@ -205,6 +243,7 @@ button, #touch button { touch-action: manipulation; }
       <button id="btnSave" title="Shift+1">Save slot 1</button>
       <button id="btnLoad" title="1">Load slot 1</button>
       <button id="btnShot">Screenshot</button>
+      <button id="btnArena" class="primary" title="Team builder, bots, two players, online rooms">Battle Arena</button>
       <span class="sep"></span>
       <span id="romName" class="dim" style="font-size:12px"></span>
     </div>
@@ -410,6 +449,12 @@ class GBCore {
     this.readHooks = {}; this.writeHooks = {};
     this.execHook = new Uint8Array(0x10000);
     this.execHooks = {};
+    // Pokémon Yellow's SGB check reads the joypad ID while its VBlank joypad poll keeps advancing it, so the
+    // result depends on exact frame timing. Make the final check see controller 2 so Yellow finds the SGB as on hardware.
+    if (opts && opts.sgb !== false && String.fromCharCode(...romBytes.subarray(0x134, 0x142)).startsWith('POKEMON YELLOW')) {
+      this.execHook[0x62bc] = 1;
+      this.execHooks[0x62bc] = c => { if (c.romBank === 0x1c && c.sgb.players > 1) c.sgb.player = 1; };
+    }
     this.writeWatch = null; // optional fn(addr,val,pc) for RAM viewer etc
     this.wramGuard = null; this.wramGuardPCs = new Uint8Array(0x4000); this.instrPC = 0;
     this.stackWrite = false;
@@ -436,7 +481,7 @@ class GBCore {
     this.frameReady = false; this.frameCount = 0;
     this.buttons = 0; // bit0 A,1 B,2 Select,3 Start,4 Right,5 Left,6 Up,7 Down (1 = pressed)
     this.joypSel = 0x30;
-    this.cycles = 0;
+    this.cycles = 0; this.serialCountdown = 0;
     this.illegal = -1; this.lastHaltFrame = 0; this.haltCount = 0; this.lastJoypFrame = 0; this.pcLoop = 0;
     this.apu.reset();
     const io = this.io;
@@ -688,7 +733,13 @@ class GBCore {
     const r = a & 0x7f;
     switch (r) {
       case 0x00: this.joypSel = v & 0x30; if (this.useSGB) this.sgbJoypWrite(v); return;
-      case 0x02: this.io[2] = v; if ((v & 0x81) === 0x81) { this.io[1] = 0xff; this.io[2] &= 0x7f; this.io[0x0f] |= 8; } return;
+      case 0x02:
+        this.io[2] = v;
+        if ((v & 0x81) === 0x81) {           // start transfer with internal clock (we are the master)
+          if (this.link) this.serialCountdown = 4096; // 8 bits at 8192 Hz
+          else { this.io[1] = 0xff; this.io[2] &= 0x7f; this.io[0x0f] |= 8; }
+        }
+        return;
       case 0x04: this.divCounter = 0; return;
       case 0x0f: this.io[0x0f] = v & 0x1f; return;
       case 0x40: {
@@ -725,6 +776,18 @@ class GBCore {
       }
     }
     this.apu.step(cyc);
+    if (this.serialCountdown > 0) {
+      this.serialCountdown -= cyc;
+      if (this.serialCountdown <= 0) {
+        this.serialCountdown = 0;
+        const peer = this.link;
+        if (peer && (peer.io[2] & 0x81) === 0x80) { // peer waiting on external clock: swap bytes
+          const t = this.io[1]; this.io[1] = peer.io[1]; peer.io[1] = t;
+          peer.io[2] &= 0x7f; peer.io[0x0f] |= 8;
+        } else this.io[1] = 0xff;
+        this.io[2] &= 0x7f; this.io[0x0f] |= 8;
+      }
+    }
     // ppu
     if (!(this.io[0x40] & 0x80)) {
       this.lcdOffClock += cyc;
@@ -1016,7 +1079,7 @@ class GBCore {
       wram: s.wram.slice(), vram: s.vram.slice(), oam: s.oam.slice(), hram: s.hram.slice(), io: s.io.slice(), ie: s.ie,
       sram: s.sram.slice(),
       mbc: [s.romBank, s.ramBank, s.ramEnable ? 1 : 0, s.mbcMode],
-      timers: [s.divCounter, s.ppuClock, s.ly, s.mode, s.winLine, s.lcdOffClock, s.joypSel],
+      timers: [s.divCounter, s.ppuClock, s.ly, s.mode, s.winLine, s.lcdOffClock, s.joypSel, s.serialCountdown || 0, s.cycles],
       apu: s.apu.state(),
       sgb: {
         pal: s.sgb.pal.map(p => p.slice()), sysPal: s.sgb.sysPal.slice(), attr: s.sgb.attr.slice(), attrFiles: s.sgb.attrFiles.slice(),
@@ -1032,7 +1095,7 @@ class GBCore {
     s.wram.set(st.wram); s.vram.set(st.vram); s.oam.set(st.oam); s.hram.set(st.hram); s.io.set(st.io); s.ie = st.ie;
     s.sram.set(st.sram);
     [s.romBank, s.ramBank] = st.mbc; s.ramEnable = !!st.mbc[2]; s.mbcMode = st.mbc[3];
-    [s.divCounter, s.ppuClock, s.ly, s.mode, s.winLine, s.lcdOffClock, s.joypSel] = st.timers;
+    [s.divCounter, s.ppuClock, s.ly, s.mode, s.winLine, s.lcdOffClock, s.joypSel] = st.timers; s.serialCountdown = st.timers[7] || 0; if (st.timers[8] !== undefined) s.cycles = st.timers[8];
     s.apu.load(st.apu);
     const g = st.sgb;
     if (g) {
@@ -1048,7 +1111,20 @@ class GBCore {
   }
 }
 
-if (typeof module !== 'undefined') module.exports = { GBCore, APU, CLOCK, FRAME_CYCLES };
+// Two Game Boys joined by a link cable, run in lockstep (whichever is behind in cycles steps next).
+class LinkPair {
+  constructor(a, b) { this.a = a; this.b = b; a.link = b; b.link = a; }
+  runFrame(onStep) {
+    const a = this.a, b = this.b;
+    a.frameReady = false; b.frameReady = false;
+    let guard = 0;
+    while (!(a.frameReady && b.frameReady) && guard < FRAME_CYCLES * 6) {
+      const c = a.cycles <= b.cycles ? a : b;
+      guard += (c.illegal >= 0) ? (c.tick(4), 4) : c.step();
+    }
+  }
+}
+if (typeof module !== 'undefined') module.exports = { GBCore, APU, CLOCK, FRAME_CYCLES, LinkPair };
 </script>
 <script>// ===== Pokémon Red/Blue (US) game library: ROM tables, RAM layout, editors, glitch fixes =====
 "use strict";
@@ -1062,6 +1138,20 @@ const PKR = (function () {
     enemySpecies2: 0xcfd8, cf91: 0xcf91, grassRate: 0xd887, audioBank: 0xc0ef, audioSavedBank: 0xc0f0,
     enemyMonSpecies: 0xcfe5, battleMonSpecies: 0xd014,
   };
+  // Pokémon Yellow (US): everything from $CD00 up sits one byte lower than in Red (found by matching the games' code)
+  const YRAM = {}; for (const k in RAM) YRAM[k] = RAM[k] >= 0xcd00 ? RAM[k] - 1 : RAM[k];
+  // code locations used by the mod engine (Yellow ones found by matching Red's code with addresses masked)
+  const CODE = {
+    red: { getHeader: [0x01, 0x1537], monHdrIn: 0xd0b5, monHdr: 0xd0b8, calcExp: [0x16, 0x4f6a], spawn: [0x0f, 0x6f50, 0x6f8b],
+      sprW: [[0xd0a4, 0x2542], [0xd0a3, 0x254d]], sprRead: [0xd0c2, 0x166f], cf4bStore: 0x382b, sgGuardFrom: 0xd000,
+      lvl: [0x16, 0x4f4e, 0x4f68], intro: [0x01, 0x614c, 0x61bc], audioClr: 0x1f80, owLoop: 0x043b, cable: [0x01, 0x5317],
+      cfc4: 0xcfc4, pp: 0xd02d, battleMon: 0xd014, enemyMon: 0xcfe5, linkState: 0xd12b },
+    yellow: { getHeader: [0x01, 0x132f], monHdrIn: 0xd0b4, monHdr: 0xd0b7, calcExp: [0x16, 0x4dc0], spawn: [0x3d, 0x602b, 0x607c],
+      sprW: [[0xd0a3, 0x2438], [0xd0a2, 0x2443]], sprRead: [0xd0c1, 0x1448], cf4bStore: 0x3818, sgGuardFrom: 0xcfff,
+      lvl: [0x16, 0x4da4, 0x4dbe], intro: [0x01, 0x5eba, 0x5f2a], audioClr: 0x1d3c, owLoop: 0x027c, cable: [0x01, 0x53a5],
+      cfc4: 0xcfc3, pp: 0xd02c, battleMon: 0xd013, enemyMon: 0xcfe4, linkState: 0xd12a },
+  };
+  const romTitle = rom => String.fromCharCode(...rom.subarray(0x134, 0x143)).replace(/\0.*$/, '');
   // char map (English Gen 1)
   const CH = {};
   for (let i = 0; i < 26; i++) { CH[0x80 + i] = String.fromCharCode(65 + i); CH[0xa0 + i] = String.fromCharCode(97 + i); }
@@ -1142,6 +1232,8 @@ const PKR = (function () {
   class Game {
     constructor(gb) {
       this.gb = gb; const rom = gb.rom;
+      this.title = romTitle(rom); this.yellow = /^POKEMON YELLOW/.test(this.title); this.version = this.yellow ? 'yellow' : 'red';
+      this.RAM = this.yellow ? YRAM : RAM; this.A = CODE[this.version];
       const find = (arr) => { const n = arr.length; outer: for (let i = 0; i < rom.length - n; i++) { for (let j = 0; j < n; j++) if (rom[i + j] !== arr[j]) continue outer; return i; } return -1; };
       const enc = s => [...s].map(ch => ch === ' ' ? 0x7f : ch === '.' ? 0xe8 : 0x80 + ch.charCodeAt(0) - 65);
       this.T = {
@@ -1172,7 +1264,7 @@ const PKR = (function () {
       return Array.from(rom.subarray(off, off + 10));
     }
     speciesName(idx) {
-      if (GLITCH_NAMES[idx]) return GLITCH_NAMES[idx];
+      if (this.yellow) { if (YELLOW_NAMES[idx]) return YELLOW_NAMES[idx]; } else if (GLITCH_NAMES[idx]) return GLITCH_NAMES[idx];
       const n = decode(this.rawName(idx), 10);
       return n;
     }
@@ -1215,10 +1307,10 @@ const PKR = (function () {
     measure(species) { // GetMonHeader (home $1537) + CalcExperience(L100) (16:4F6A), exactly as the game runs them
       this._snap = this.gb.saveState();
       try {
-        const s = this.runRoutine(0x01, 0x1537, g => g.wbRaw(0xd0b5, species));
+        const s = this.runRoutine(this.A.getHeader[0], this.A.getHeader[1], g => g.wbRaw(this.A.monHdrIn, species));
         if (!s) return null;
-        const hd = Array.from({ length: 28 }, (_, i) => s.rbRaw(0xd0b8 + i));
-        const e = this.runRoutine(0x16, 0x4f6a, g => { for (let i = 0; i < 28; i++) g.wbRaw(0xd0b8 + i, hd[i]); g.d = 100; });
+        const hd = Array.from({ length: 28 }, (_, i) => s.rbRaw(this.A.monHdr + i));
+        const e = this.runRoutine(this.A.calcExp[0], this.A.calcExp[1], g => { for (let i = 0; i < 28; i++) g.wbRaw(this.A.monHdr + i, hd[i]); g.d = 100; });
         const exp100 = e ? (e.rbRaw(0xff96) << 16) | (e.rbRaw(0xff97) << 8) | e.rbRaw(0xff98) : null;
         return { hp: hd[1], atk: hd[2], def: hd[3], spd: hd[4], spc: hd[5], type1: hd[6], type2: hd[7], catchRate: hd[8], baseExp: hd[9],
           dims: hd[10], growth: hd[19], exp100 };
@@ -1245,9 +1337,9 @@ const PKR = (function () {
     gameExp(species, level) { // exact exp for a level using the game's CalcExperience
       this._snap = this.gb.saveState();
       try {
-        const s = this.runRoutine(0x01, 0x1537, g => g.wbRaw(0xd0b5, species)); if (!s) return null;
-        const hd = Array.from({ length: 28 }, (_, i) => s.rbRaw(0xd0b8 + i));
-        const e = this.runRoutine(0x16, 0x4f6a, g => { for (let i = 0; i < 28; i++) g.wbRaw(0xd0b8 + i, hd[i]); g.d = level & 255; });
+        const s = this.runRoutine(this.A.getHeader[0], this.A.getHeader[1], g => g.wbRaw(this.A.monHdrIn, species)); if (!s) return null;
+        const hd = Array.from({ length: 28 }, (_, i) => s.rbRaw(this.A.monHdr + i));
+        const e = this.runRoutine(this.A.calcExp[0], this.A.calcExp[1], g => { for (let i = 0; i < 28; i++) g.wbRaw(this.A.monHdr + i, hd[i]); g.d = level & 255; });
         return e ? (e.rbRaw(0xff96) << 16) | (e.rbRaw(0xff97) << 8) | e.rbRaw(0xff98) : null;
       } finally { this._snap = null; }
     }
@@ -1262,8 +1354,8 @@ const PKR = (function () {
     w16(a, v) { this.w(a, v >> 8); this.w(a + 1, v); }
     // ---- party ----
     party() {
-      const n = Math.min(this.r(RAM.partyCount), 6), out = [];
-      for (let i = 0; i < n; i++) out.push(this.readMon(RAM.partyMons + i * 44, true, RAM.partyNicks + i * 11, this.r(RAM.partySpecies + i)));
+      const n = Math.min(this.r(this.RAM.partyCount), 6), out = [];
+      for (let i = 0; i < n; i++) out.push(this.readMon(this.RAM.partyMons + i * 44, true, this.RAM.partyNicks + i * 11, this.r(this.RAM.partySpecies + i)));
       return out;
     }
     readMon(base, full, nickAddr, listSpecies) {
@@ -1289,7 +1381,7 @@ const PKR = (function () {
       const b = new Uint8Array(44);
       b[0] = species; b[1] = st.maxhp >> 8; b[2] = st.maxhp & 255; b[3] = level; b[4] = 0; b[5] = h.type1; b[6] = h.type2; b[7] = h.catchRate;
       for (let i = 0; i < 4; i++) { b[8 + i] = moves[i] || 0; b[29 + i] = opts.pp ? opts.pp[i] : ppOf(moves[i]); }
-      const id = (this.r(RAM.playerID) << 8) | this.r(RAM.playerID + 1); b[12] = id >> 8; b[13] = id & 255;
+      const id = (this.r(this.RAM.playerID) << 8) | this.r(this.RAM.playerID + 1); b[12] = id >> 8; b[13] = id & 255;
       let exp = opts.exp;
       if (exp === undefined) { try { exp = this.gameExp(species, level); } catch (e) { exp = null; } if (exp == null) exp = this.expForLevel(h.growth, level); }
       b[14] = (exp >> 16) & 255; b[15] = (exp >> 8) & 255; b[16] = exp & 255;
@@ -1312,55 +1404,55 @@ const PKR = (function () {
       const raw = this.rawName(species); const out = raw.slice(0, 10); out.push(0x50); return out;
     }
     setPartyMon(slot, species, level, opts) {
-      const cnt = this.r(RAM.partyCount);
-      if (slot >= cnt) { slot = Math.min(cnt, 5); this.w(RAM.partyCount, slot + 1); }
+      const cnt = this.r(this.RAM.partyCount);
+      if (slot >= cnt) { slot = Math.min(cnt, 5); this.w(this.RAM.partyCount, slot + 1); }
       const mon = this.buildMon(species, level, opts);
-      for (let i = 0; i < 44; i++) this.w(RAM.partyMons + slot * 44 + i, mon[i]);
-      this.w(RAM.partySpecies + slot, species);
-      this.w(RAM.partySpecies + this.r(RAM.partyCount), 0xff);
-      const ot = Array.from({ length: 11 }, (_, i) => this.r(RAM.playerName + i));
-      for (let i = 0; i < 11; i++) this.w(RAM.partyOT + slot * 11 + i, ot[i]);
+      for (let i = 0; i < 44; i++) this.w(this.RAM.partyMons + slot * 44 + i, mon[i]);
+      this.w(this.RAM.partySpecies + slot, species);
+      this.w(this.RAM.partySpecies + this.r(this.RAM.partyCount), 0xff);
+      const ot = Array.from({ length: 11 }, (_, i) => this.r(this.RAM.playerName + i));
+      for (let i = 0; i < 11; i++) this.w(this.RAM.partyOT + slot * 11 + i, ot[i]);
       const nb = this.nameBytes(species, opts && opts.nick);
-      for (let i = 0; i < 11; i++) this.w(RAM.partyNicks + slot * 11 + i, nb[i]);
+      for (let i = 0; i < 11; i++) this.w(this.RAM.partyNicks + slot * 11 + i, nb[i]);
       return slot;
     }
-    writePartyField(slot, off, bytes) { for (let i = 0; i < bytes.length; i++) this.w(RAM.partyMons + slot * 44 + off + i, bytes[i]); }
+    writePartyField(slot, off, bytes) { for (let i = 0; i < bytes.length; i++) this.w(this.RAM.partyMons + slot * 44 + off + i, bytes[i]); }
     removePartyMon(slot) {
-      const cnt = this.r(RAM.partyCount); if (slot >= cnt) return;
+      const cnt = this.r(this.RAM.partyCount); if (slot >= cnt) return;
       const mv = (base, size) => { for (let s = slot; s < cnt - 1; s++) for (let i = 0; i < size; i++) this.w(base + s * size + i, this.r(base + (s + 1) * size + i)); };
-      mv(RAM.partyMons, 44); mv(RAM.partyOT, 11); mv(RAM.partyNicks, 11);
-      for (let s = slot; s < cnt - 1; s++) this.w(RAM.partySpecies + s, this.r(RAM.partySpecies + s + 1));
-      this.w(RAM.partyCount, cnt - 1); this.w(RAM.partySpecies + cnt - 1, 0xff);
+      mv(this.RAM.partyMons, 44); mv(this.RAM.partyOT, 11); mv(this.RAM.partyNicks, 11);
+      for (let s = slot; s < cnt - 1; s++) this.w(this.RAM.partySpecies + s, this.r(this.RAM.partySpecies + s + 1));
+      this.w(this.RAM.partyCount, cnt - 1); this.w(this.RAM.partySpecies + cnt - 1, 0xff);
     }
     // ---- current PC box (WRAM copy) ----
     box() {
-      const n = Math.min(this.r(RAM.boxCount), 20), out = [];
-      for (let i = 0; i < n; i++) out.push(this.readMon(RAM.boxMons + i * 33, false, RAM.boxNicks + i * 11, this.r(RAM.boxSpecies + i)));
+      const n = Math.min(this.r(this.RAM.boxCount), 20), out = [];
+      for (let i = 0; i < n; i++) out.push(this.readMon(this.RAM.boxMons + i * 33, false, this.RAM.boxNicks + i * 11, this.r(this.RAM.boxSpecies + i)));
       return out;
     }
     addBoxMon(species, level, opts) {
-      const cnt = this.r(RAM.boxCount); if (cnt >= 20) return -1;
+      const cnt = this.r(this.RAM.boxCount); if (cnt >= 20) return -1;
       const mon = this.buildMon(species, level, opts);
-      for (let i = 0; i < 33; i++) this.w(RAM.boxMons + cnt * 33 + i, mon[i]);
-      this.w(RAM.boxMons + cnt * 33 + 3, level);
-      this.w(RAM.boxSpecies + cnt, species); this.w(RAM.boxSpecies + cnt + 1, 0xff); this.w(RAM.boxCount, cnt + 1);
-      for (let i = 0; i < 11; i++) this.w(RAM.boxOT + cnt * 11 + i, this.r(RAM.playerName + i));
-      const nb = this.nameBytes(species, opts && opts.nick); for (let i = 0; i < 11; i++) this.w(RAM.boxNicks + cnt * 11 + i, nb[i]);
+      for (let i = 0; i < 33; i++) this.w(this.RAM.boxMons + cnt * 33 + i, mon[i]);
+      this.w(this.RAM.boxMons + cnt * 33 + 3, level);
+      this.w(this.RAM.boxSpecies + cnt, species); this.w(this.RAM.boxSpecies + cnt + 1, 0xff); this.w(this.RAM.boxCount, cnt + 1);
+      for (let i = 0; i < 11; i++) this.w(this.RAM.boxOT + cnt * 11 + i, this.r(this.RAM.playerName + i));
+      const nb = this.nameBytes(species, opts && opts.nick); for (let i = 0; i < 11; i++) this.w(this.RAM.boxNicks + cnt * 11 + i, nb[i]);
       return cnt;
     }
     removeBoxMon(slot) {
-      const cnt = this.r(RAM.boxCount); if (slot >= cnt) return;
+      const cnt = this.r(this.RAM.boxCount); if (slot >= cnt) return;
       const mv = (base, size) => { for (let s = slot; s < cnt - 1; s++) for (let i = 0; i < size; i++) this.w(base + s * size + i, this.r(base + (s + 1) * size + i)); };
-      mv(RAM.boxMons, 33); mv(RAM.boxOT, 11); mv(RAM.boxNicks, 11);
-      for (let s = slot; s < cnt - 1; s++) this.w(RAM.boxSpecies + s, this.r(RAM.boxSpecies + s + 1));
-      this.w(RAM.boxCount, cnt - 1); this.w(RAM.boxSpecies + cnt - 1, 0xff);
+      mv(this.RAM.boxMons, 33); mv(this.RAM.boxOT, 11); mv(this.RAM.boxNicks, 11);
+      for (let s = slot; s < cnt - 1; s++) this.w(this.RAM.boxSpecies + s, this.r(this.RAM.boxSpecies + s + 1));
+      this.w(this.RAM.boxCount, cnt - 1); this.w(this.RAM.boxSpecies + cnt - 1, 0xff);
     }
     // ---- items ----
-    bag() { const n = Math.min(this.r(RAM.bagCount), 20), out = []; for (let i = 0; i < n; i++) out.push({ id: this.r(RAM.bagItems + i * 2), qty: this.r(RAM.bagItems + i * 2 + 1) }); return out; }
+    bag() { const n = Math.min(this.r(this.RAM.bagCount), 20), out = []; for (let i = 0; i < n; i++) out.push({ id: this.r(this.RAM.bagItems + i * 2), qty: this.r(this.RAM.bagItems + i * 2 + 1) }); return out; }
     setBag(list) {
-      list = list.slice(0, 20); this.w(RAM.bagCount, list.length);
-      list.forEach((it, i) => { this.w(RAM.bagItems + i * 2, it.id); this.w(RAM.bagItems + i * 2 + 1, it.qty); });
-      this.w(RAM.bagItems + list.length * 2, 0xff);
+      list = list.slice(0, 20); this.w(this.RAM.bagCount, list.length);
+      list.forEach((it, i) => { this.w(this.RAM.bagItems + i * 2, it.id); this.w(this.RAM.bagItems + i * 2 + 1, it.qty); });
+      this.w(this.RAM.bagItems + list.length * 2, 0xff);
     }
     itemName(id) {
       if (id >= 1 && id <= this.items.length) return this.items[id - 1];
@@ -1373,23 +1465,73 @@ const PKR = (function () {
       if (id >= 0xc9) return 'TM' + String(id - 0xc8).padStart(2, '0') + ' (glitch move ' + id.toString(16).toUpperCase() + ')';
       return 'Glitch move ' + id.toString(16).toUpperCase(); }
     // ---- money/badges/dex ----
-    getMoney() { const b = [0, 1, 2].map(i => this.r(RAM.money + i)); return +b.map(x => x.toString(16).padStart(2, '0')).join(''); }
-    setMoney(n) { n = Math.max(0, Math.min(999999, n | 0)); const s = String(n).padStart(6, '0'); for (let i = 0; i < 3; i++) this.w(RAM.money + i, parseInt(s.substr(i * 2, 2), 16)); }
+    getMoney() { const b = [0, 1, 2].map(i => this.r(this.RAM.money + i)); return +b.map(x => x.toString(16).padStart(2, '0')).join(''); }
+    setMoney(n) { n = Math.max(0, Math.min(999999, n | 0)); const s = String(n).padStart(6, '0'); for (let i = 0; i < 3; i++) this.w(this.RAM.money + i, parseInt(s.substr(i * 2, 2), 16)); }
     setDexFlag(which, dex, on) {
-      const base = which === 'own' ? RAM.dexOwned : RAM.dexSeen, i = (dex - 1) & 0xff, a = base + (i >> 3), bit = 1 << (i & 7);
+      const base = which === 'own' ? this.RAM.dexOwned : this.RAM.dexSeen, i = (dex - 1) & 0xff, a = base + (i >> 3), bit = 1 << (i & 7);
       const v = this.r(a); this.w(a, on ? v | bit : v & ~bit);
     }
-    getDexFlag(which, dex) { const base = which === 'own' ? RAM.dexOwned : RAM.dexSeen, i = (dex - 1) & 0xff; return !!(this.r(base + (i >> 3)) & (1 << (i & 7))); }
+    getDexFlag(which, dex) { const base = which === 'own' ? this.RAM.dexOwned : this.RAM.dexSeen, i = (dex - 1) & 0xff; return !!(this.r(base + (i >> 3)) & (1 << (i & 7))); }
   }
-  return { RAM, Game, decode, encode, GLITCH_NAMES, GLITCH_INFO, YELLOW_NAMES };
+  const YGLITCH_INFO = { // from the Yellow sweep: every glitch ID fought and sent out, fixes off vs on
+    0x1f: { fixes: ['spritecap'], note: "Its sprite has a size of 0, so loading it wipes RAM as a wild Pok\u00e9mon: the sound engine breaks and the game crawls to a halt (tested in Yellow). Fix: the 0 size is clamped to 7 tiles; the scrambled pixels stay." },
+    0x20: { fixes: ['spritecap'], note: "Its sprite has a size of 0, so loading it wipes RAM as a wild Pok\u00e9mon: the sound engine breaks and the game crawls to a halt (tested in Yellow). Fix: the 0 size is clamped to 7 tiles; the scrambled pixels stay." },
+    0x32: { fixes: ['spritecap'], note: "Its sprite has a size of 0, so loading it wipes RAM as a wild Pok\u00e9mon: the sound engine breaks and the game crawls to a halt (tested in Yellow). Fix: the 0 size is clamped to 7 tiles; the scrambled pixels stay." },
+    0x34: { fixes: ['spritecap'], note: "Its sprite has a size of 0, so loading it wipes RAM as a wild Pok\u00e9mon: the sound engine breaks and the game crawls to a halt (tested in Yellow). Fix: the 0 size is clamped to 7 tiles; the scrambled pixels stay." },
+    0x38: { fixes: ['spritecap'], note: "Its sprite has a size of 0, so loading it wipes RAM as a wild Pok\u00e9mon: the sound engine breaks and the game crawls to a halt (tested in Yellow). Fix: the 0 size is clamped to 7 tiles; the scrambled pixels stay." },
+    0x3d: { fixes: ['spritecap'], note: "Its sprite has a size of 0, so loading it wipes RAM as a wild Pok\u00e9mon: the sound engine breaks and the game crawls to a halt (tested in Yellow). Fix: the 0 size is clamped to 7 tiles; the scrambled pixels stay." },
+    0x3e: { fixes: ['spritecap'], note: "Its sprite has a size of 0, so loading it wipes RAM as a wild Pok\u00e9mon: the sound engine breaks and the game crawls to a halt (tested in Yellow). Fix: the 0 size is clamped to 7 tiles; the scrambled pixels stay." },
+    0x3f: { fixes: ['spritecap'], note: "Its sprite has a size of 0, so loading it wipes RAM as a wild Pok\u00e9mon: the sound engine breaks and the game crawls to a halt (tested in Yellow). Fix: the 0 size is clamped to 7 tiles; the scrambled pixels stay." },
+    0x43: { fixes: ['spritecap'], note: "Its sprite has a size of 0, so loading it wipes RAM as a wild Pok\u00e9mon: the sound engine breaks and the game crawls to a halt (tested in Yellow). Fix: the 0 size is clamped to 7 tiles; the scrambled pixels stay." },
+    0x44: { fixes: ['spritecap'], note: "Its sprite has a size of 0, so loading it wipes RAM as a wild Pok\u00e9mon: the sound engine breaks and the game crawls to a halt (tested in Yellow). Fix: the 0 size is clamped to 7 tiles; the scrambled pixels stay." },
+    0x45: { fixes: ['spritecap'], note: "Its sprite has a size of 0, so loading it wipes RAM as a wild Pok\u00e9mon: the sound engine breaks and the game crawls to a halt (tested in Yellow). Fix: the 0 size is clamped to 7 tiles; the scrambled pixels stay." },
+    0x4f: { fixes: ['spritecap'], note: "Its sprite has a size of 0, so loading it wipes RAM as a wild Pok\u00e9mon: the sound engine breaks and the game crawls to a halt (tested in Yellow). Fix: the 0 size is clamped to 7 tiles; the scrambled pixels stay." },
+    0x50: { fixes: ['spritecap'], note: "Its sprite has a size of 0, so loading it wipes RAM as a wild Pok\u00e9mon: the sound engine breaks and the game crawls to a halt (tested in Yellow). Fix: the 0 size is clamped to 7 tiles; the scrambled pixels stay." },
+    0x51: { fixes: ['spritecap'], note: "Its sprite has a size of 0, so loading it wipes RAM as a wild Pok\u00e9mon: the sound engine breaks and the game crawls to a halt (tested in Yellow). Fix: the 0 size is clamped to 7 tiles; the scrambled pixels stay." },
+    0x56: { fixes: ['spritecap'], note: "Its sprite has a size of 0, so loading it wipes RAM as a wild Pok\u00e9mon: the sound engine breaks and the game crawls to a halt (tested in Yellow). Fix: the 0 size is clamped to 7 tiles; the scrambled pixels stay." },
+    0x57: { fixes: ['spritecap'], note: "Its sprite has a size of 0, so loading it wipes RAM as a wild Pok\u00e9mon: the sound engine breaks and the game crawls to a halt (tested in Yellow). Fix: the 0 size is clamped to 7 tiles; the scrambled pixels stay." },
+    0x5e: { fixes: ['spritecap'], note: "Its sprite has a size of 0, so loading it wipes RAM as a wild Pok\u00e9mon: the sound engine breaks and the game crawls to a halt (tested in Yellow). Fix: the 0 size is clamped to 7 tiles; the scrambled pixels stay." },
+    0x5f: { fixes: ['spritecap'], note: "Its sprite has a size of 0, so loading it wipes RAM as a wild Pok\u00e9mon: the sound engine breaks and the game crawls to a halt (tested in Yellow). Fix: the 0 size is clamped to 7 tiles; the scrambled pixels stay." },
+    0x73: { fixes: ['spritecap'], note: "Its sprite has a size of 0, so loading it wipes RAM as a wild Pok\u00e9mon: the sound engine breaks and the game crawls to a halt (tested in Yellow). Fix: the 0 size is clamped to 7 tiles; the scrambled pixels stay." },
+    0x79: { fixes: ['spritecap'], note: "Its sprite has a size of 0, so loading it wipes RAM as a wild Pok\u00e9mon: the sound engine breaks and the game crawls to a halt (tested in Yellow). Fix: the 0 size is clamped to 7 tiles; the scrambled pixels stay." },
+    0x7a: { fixes: ['spritecap'], note: "Its sprite has a size of 0, so loading it wipes RAM as a wild Pok\u00e9mon: the sound engine breaks and the game crawls to a halt (tested in Yellow). Fix: the 0 size is clamped to 7 tiles; the scrambled pixels stay." },
+    0x7f: { fixes: ['spritecap'], note: "Its sprite has a size of 0, so loading it wipes RAM as a wild Pok\u00e9mon: the sound engine breaks and the game crawls to a halt (tested in Yellow). Fix: the 0 size is clamped to 7 tiles; the scrambled pixels stay." },
+    0x86: { fixes: ['spritecap'], note: "Its sprite has a size of 0, so loading it wipes RAM as a wild Pok\u00e9mon: the sound engine breaks and the game crawls to a halt (tested in Yellow). Fix: the 0 size is clamped to 7 tiles; the scrambled pixels stay." },
+    0x87: { fixes: ['spritecap'], note: "Its sprite has a size of 0, so loading it wipes RAM as a wild Pok\u00e9mon: the sound engine breaks and the game crawls to a halt (tested in Yellow). Fix: the 0 size is clamped to 7 tiles; the scrambled pixels stay." },
+    0x89: { fixes: ['spritecap'], note: "Its sprite has a size of 0, so loading it wipes RAM as a wild Pok\u00e9mon: the sound engine breaks and the game crawls to a halt (tested in Yellow). Fix: the 0 size is clamped to 7 tiles; the scrambled pixels stay." },
+    0x8c: { fixes: ['spritecap'], note: "Its sprite has a size of 0, so loading it wipes RAM as a wild Pok\u00e9mon: the sound engine breaks and the game crawls to a halt (tested in Yellow). Fix: the 0 size is clamped to 7 tiles; the scrambled pixels stay." },
+    0x92: { fixes: ['spritecap'], note: "Its sprite has a size of 0, so loading it wipes RAM as a wild Pok\u00e9mon: the sound engine breaks and the game crawls to a halt (tested in Yellow). Fix: the 0 size is clamped to 7 tiles; the scrambled pixels stay." },
+    0x9c: { fixes: ['spritecap'], note: "Its sprite has a size of 0, so loading it wipes RAM as a wild Pok\u00e9mon: the sound engine breaks and the game crawls to a halt (tested in Yellow). Fix: the 0 size is clamped to 7 tiles; the scrambled pixels stay." },
+    0x9f: { fixes: ['spritecap'], note: "Its sprite has a size of 0, so loading it wipes RAM as a wild Pok\u00e9mon: the sound engine breaks and the game crawls to a halt (tested in Yellow). Fix: the 0 size is clamped to 7 tiles; the scrambled pixels stay." },
+    0xa0: { fixes: ['spritecap'], note: "Its sprite has a size of 0, so loading it wipes RAM as a wild Pok\u00e9mon: the sound engine breaks and the game crawls to a halt (tested in Yellow). Fix: the 0 size is clamped to 7 tiles; the scrambled pixels stay." },
+    0xa1: { fixes: ['spritecap'], note: "Its sprite has a size of 0, so loading it wipes RAM as a wild Pok\u00e9mon: the sound engine breaks and the game crawls to a halt (tested in Yellow). Fix: the 0 size is clamped to 7 tiles; the scrambled pixels stay." },
+    0xa2: { fixes: ['spritecap'], note: "Its sprite has a size of 0, so loading it wipes RAM as a wild Pok\u00e9mon: the sound engine breaks and the game crawls to a halt (tested in Yellow). Fix: the 0 size is clamped to 7 tiles; the scrambled pixels stay." },
+    0xac: { fixes: ['spritecap'], note: "Its sprite has a size of 0, so loading it wipes RAM as a wild Pok\u00e9mon: the sound engine breaks and the game crawls to a halt (tested in Yellow). Fix: the 0 size is clamped to 7 tiles; the scrambled pixels stay." },
+    0xae: { fixes: ['spritecap'], note: "Its sprite has a size of 0, so loading it wipes RAM as a wild Pok\u00e9mon: the sound engine breaks and the game crawls to a halt (tested in Yellow). Fix: the 0 size is clamped to 7 tiles; the scrambled pixels stay." },
+    0xaf: { fixes: ['spritecap'], note: "Its sprite has a size of 0, so loading it wipes RAM as a wild Pok\u00e9mon: the sound engine breaks and the game crawls to a halt (tested in Yellow). Fix: the 0 size is clamped to 7 tiles; the scrambled pixels stay." },
+    0xb5: { fixes: ['spritecap'], note: "Its sprite has a size of 0, so loading it wipes RAM as a wild Pok\u00e9mon: the sound engine breaks and the game crawls to a halt (tested in Yellow). Fix: the 0 size is clamped to 7 tiles; the scrambled pixels stay." },
+    0xbf: { fixes: ['spritecap'], note: "Freezes the game as a wild Pok\u00e9mon (tested in Yellow). Fix: the 0 size is clamped to 7 tiles; the scrambled pixels stay." },
+    0xc4: { fixes: ['spritecap'], note: "Freezes the game as a wild Pok\u00e9mon (tested in Yellow). Fix: the 0 size is clamped to 7 tiles; the scrambled pixels stay." },
+    0xc8: { fixes: ['spritecap'], note: "Its sprite has a size of 0, so loading it wipes RAM as a wild Pok\u00e9mon: the sound engine breaks and the game crawls to a halt (tested in Yellow). Fix: the 0 size is clamped to 7 tiles; the scrambled pixels stay." },
+    0xd9: { fixes: ['spritecap'], note: "Freezes the game as a wild Pok\u00e9mon (tested in Yellow). Fix: the 0 size is clamped to 7 tiles; the scrambled pixels stay." },
+    0xdb: { fixes: ['spritecap'], note: "Freezes the game as a wild Pok\u00e9mon (tested in Yellow). Fix: the 0 size is clamped to 7 tiles; the scrambled pixels stay." },
+    0xdd: { fixes: ['spritecap'], note: "Its sprite has a size of 0, so loading it wipes RAM as your Pok\u00e9mon: the sound engine breaks and the game crawls to a halt (tested in Yellow). Fix: the 0 size is clamped to 7 tiles; the scrambled pixels stay." },
+    0xe0: { fixes: ['spritecap'], note: "Freezes the game as your Pok\u00e9mon (tested in Yellow). Fix: the 0 size is clamped to 7 tiles; the scrambled pixels stay." },
+    0xe4: { fixes: ['spritecap'], note: "Freezes the game as a wild Pok\u00e9mon (tested in Yellow). Fix: the 0 size is clamped to 7 tiles; the scrambled pixels stay." },
+    0xe6: { fixes: ['spritecap'], note: "Its sprite has a size of 0, so loading it wipes RAM as your Pok\u00e9mon: the sound engine breaks and the game crawls to a halt (tested in Yellow). Fix: the 0 size is clamped to 7 tiles; the scrambled pixels stay." },
+    0xe7: { fixes: ['spritecap'], note: "Freezes the game as a wild Pok\u00e9mon (tested in Yellow). Fix: the 0 size is clamped to 7 tiles; the scrambled pixels stay." },
+    0xed: { fixes: ['spritecap'], note: "Freezes the game as a wild Pok\u00e9mon (tested in Yellow). Fix: the 0 size is clamped to 7 tiles; the scrambled pixels stay." },
+    0xf9: { fixes: ['spritecap'], note: "Its sprite has a size of 0, so loading it wipes RAM as a wild Pok\u00e9mon: the sound engine breaks and the game crawls to a halt (tested in Yellow). Fix: the 0 size is clamped to 7 tiles; the scrambled pixels stay." },
+  };
+  for (const i of [0x1f, 0xd2, 0xd8, 0xc0, 0x00, 0xc1, 0xc3, 0xd4, 0xdc, 0xff]) (YGLITCH_INFO[i] = YGLITCH_INFO[i] || {}).pick = true;
+  return { YGLITCH_INFO, RAM, YRAM, CODE, romTitle, Game, decode, encode, GLITCH_NAMES, GLITCH_INFO, YELLOW_NAMES };
 })();
 if (typeof module !== 'undefined') module.exports = PKR;
 </script>
 <script>// ===== Mod engine: spawner, glitch fixes, freeze catcher, cheats =====
 "use strict";
 const MODS = (function () {
-  const RAM = (typeof PKR !== 'undefined' ? PKR : require('./gamelib.js')).RAM;
-  const VALID_AUDIO_BANKS = [0x02, 0x08, 0x1f];
+  const AUDIO_BANKS = { red: [0x02, 0x08, 0x1f], yellow: [0x02, 0x08, 0x1f, 0x20] };
 
   class Mods {
     constructor(gb, game) {
@@ -1411,31 +1553,31 @@ const MODS = (function () {
       if (this.onLog) this.onLog(e);
     }
     install() {
-      const gb = this.gb, self = this;
+      const gb = this.gb, self = this, RAM = this.game.RAM, A = this.game.A, VALID_AUDIO_BANKS = AUDIO_BANKS[this.game.version];
       // --- spawner hook at InitBattle species check (bank 0F: ld a,[cfd8]; sub c8) ---
-      gb.execHook[0x6f50] = 1;
-      gb.execHooks[0x6f50] = (g) => {
-        if (g.romBank !== 0x0f || !self.pending || self.pending.kind !== 'wild') return;
+      gb.execHook[A.spawn[1]] = 1;
+      gb.execHooks[A.spawn[1]] = (g) => {
+        if (g.romBank !== A.spawn[0] || !self.pending || self.pending.kind !== 'wild') return;
         const sp = self.pending.species;
         g.wbRaw(RAM.cf91, sp); g.wbRaw(RAM.enemySpecies2, sp);
         self.say(`Wild battle started: ${self.game.speciesName(sp)} (ID ${hex(sp)}), L${self.pending.level}`, 'spawn');
         self.pending = null;
-        if (sp >= 200) { g.pc = 0x6f8b; return 'skip'; } // jump straight to the wild-battle path
+        if (sp >= 200) { g.pc = A.spawn[2]; return 'skip'; } // jump straight to the wild-battle path
       };
       // --- sprite size fix: a size nibble of 0 is treated as 256 px, so the decompressor writes far past save RAM
       // across all of WRAM/HRAM (that's what kills the sound bank and stack). Sizes 8-15 only overflow inside save RAM
       // (MissingNo.'s Hall of Fame corruption) and are kept. Only the 0 case is clamped to 7 tiles; pixels stay garbage.
       const clampPx = v => v === 0 ? 56 : v;
-      for (const [addr, pcw] of [[0xd0a4, 0x2542], [0xd0a3, 0x254d]]) {
+      for (const [addr, pcw] of A.sprW) {
         gb.writeHook[addr] = 1;
         gb.writeHooks[addr] = (a, v, g) => {
           if (!self.fix.spritecap || g.instrPC !== pcw) return v;
           const c = clampPx(v); if (c !== v) self.spriteClamp(v, c, a); return c;
         };
       }
-      gb.readHook[0xd0c2] = 1; // wMonHSpriteDim read by the front-sprite loader (home $166F)
-      gb.readHooks[0xd0c2] = (a, g) => {
-        if (!self.fix.spritecap || g.instrPC !== 0x166f) return;
+      gb.readHook[A.sprRead[0]] = 1; // wMonHSpriteDim read by the front-sprite loader (home $166F)
+      gb.readHooks[A.sprRead[0]] = (a, g) => {
+        if (!self.fix.spritecap || g.instrPC !== A.sprRead[1]) return;
         const v = g.rbRaw(a); let w = v >> 4, h = v & 15;
         const w2 = w === 0 ? 7 : w, h2 = h === 0 ? 7 : h;
         if (w2 !== w || h2 !== h) { self.spriteClamp(v, (w2 << 4) | h2, a); return (w2 << 4) | h2; }
@@ -1443,10 +1585,10 @@ const MODS = (function () {
       // --- Super Glitch / TMTRAINER: CopyStringToCF4B (home $3826, store at $382B) copies an unterminated move name.
       // Keep the TMTRAINER zone ($CF4B-$CFFF: enemy name/HP/status) scrambled; stop it before battle flags,
       // party/items/flags, the stack and HRAM (an overlong copy there is what freezes the game).
-      gb.wramGuardPCs[0x382b] = 1;
+      gb.wramGuardPCs[A.cf4bStore] = 1;
       gb.wramGuard = (a) => {
         if (!self.fix.superglitch) return false;
-        if (a < 0xd000) return false;
+        if (a < A.sgGuardFrom) return false;
         self.stats.sgBlocks = (self.stats.sgBlocks || 0) + 1; self.sgThisBattle = true;
         const now = self.gb.frameCount;
         if (now - (self._lastSG || -999) > 120) { self._lastSG = now; self.say(`Super Glitch fix: glitch move name copy kept in the TMTRAINER zone; stopped it at ${hex(a, 4)} before party data, the stack and high RAM.`, 'fix'); }
@@ -1455,22 +1597,22 @@ const MODS = (function () {
       // --- PC withdraw / level-from-exp freeze: CalcLevelFromExperience (16:4F4C) loops "inc d" until the exp
       // for level d exceeds the Pokémon's exp. Invalid growth rates ('M (00), curve 26) never exceed it -> endless loop.
       // If d is about to wrap past 255, exit with the level the box already stored (level 0 'M stays level 0).
-      gb.execHook[0x4f4e] = 1;
-      gb.execHooks[0x4f4e] = (g) => {
-        if (g.romBank !== 0x16 || !self.fix.pcwithdraw || g.d !== 0xff) return;
-        g.d = 1; g.pc = 0x4f68; // dec d -> level 0
+      gb.execHook[A.lvl[1]] = 1;
+      gb.execHooks[A.lvl[1]] = (g) => {
+        if (g.romBank !== A.lvl[0] || !self.fix.pcwithdraw || g.d !== 0xff) return;
+        g.d = 1; g.pc = A.lvl[2]; // dec d -> level 0
         self.say('Level calc fix: invalid growth rate would have looped forever (e.g. withdrawing level 0 \'M); kept level 0.', 'fix');
         return 'skip';
       };
       // --- Skip Oak's intro: OakSpeech (01:6115) checks a leftover debug flag at 01:614C and, when set, jumps to
       // 01:61BC, skipping the welcome speech and both naming screens. We take that jump and name you RED and BLUE.
-      gb.execHook[0x614c] = 1;
-      gb.execHooks[0x614c] = (g) => {
-        if (g.romBank !== 0x01 || !self.cheats.skipIntro) return;
+      gb.execHook[A.intro[1]] = 1;
+      gb.execHooks[A.intro[1]] = (g) => {
+        if (g.romBank !== A.intro[0] || !self.cheats.skipIntro) return;
         const enc = s => { const o = []; for (const ch of s) o.push(0x80 + ch.charCodeAt(0) - 65); o.push(0x50); return o; };
         enc('RED').forEach((b, i) => g.wbRaw(RAM.playerName + i, b));
         enc('BLUE').forEach((b, i) => g.wbRaw(RAM.rivalName + i, b));
-        g.pc = 0x61bc;
+        g.pc = A.intro[2];
         self.say("Skipped Prof. Oak's intro. You're RED and your rival is BLUE.", 'spawn');
         return 'skip';
       };
@@ -1479,7 +1621,7 @@ const MODS = (function () {
         gb.writeHook[a] = 1;
         gb.writeHooks[a] = (addr, v, g) => {
           if (VALID_AUDIO_BANKS.includes(v)) { if (addr === RAM.audioBank) self.lastAudio = v; return v; }
-          if (g.instrPC === 0x1f80) return v; // the game's own audio-RAM clear writes 0 here
+          if (g.instrPC === A.audioClr) return v; // the game's own audio-RAM clear writes 0 here
           if (!self.fix.soundbank) return v;
           self.stats.soundbankBlocks++;
           if (self.stats.soundbankBlocks % 50 === 1) self.say(`Sound bank fix: blocked corrupt value ${hex(v)} at ${hex(addr, 4)} (glitch sprite overflow). Kept ${hex(self.lastAudio)}.`, 'fix');
@@ -1490,10 +1632,11 @@ const MODS = (function () {
     spriteClamp(from, to, addr) {
       this.stats.copyBlocks++;
       const now = this.gb.frameCount;
-      if (now - (this._lastClampMsg || -999) > 120) { this._lastClampMsg = now; this.say(`Sprite size fix: invalid sprite size ${hex(from)} clamped to ${hex(to)} (${addr === 0xd0c2 ? 'species header' : 'compressed sprite'}). The glitched pixels are kept.`, 'fix'); }
+      if (now - (this._lastClampMsg || -999) > 120) { this._lastClampMsg = now; this.say(`Sprite size fix: invalid sprite size ${hex(from)} clamped to ${hex(to)} (${addr === this.game.A.sprRead[0] ? 'species header' : 'compressed sprite'}). The glitched pixels are kept.`, 'fix'); }
     }
     // ---- spawner ----
     spawnWild(species, level) {
+      const RAM = this.game.RAM, A = this.game.A;
       const g = this.gb;
       if (g.rbRaw(RAM.isInBattle)) { this.say('Already in a battle.', 'warn'); return false; }
       this.pending = { kind: 'wild', species: species & 255, level: level & 255 };
@@ -1503,6 +1646,7 @@ const MODS = (function () {
       return true;
     }
     spawnTrainer(cls, roster) {
+      const RAM = this.game.RAM, A = this.game.A;
       const g = this.gb;
       if (g.rbRaw(RAM.isInBattle)) { this.say('Already in a battle.', 'warn'); return false; }
       this.pending = null;
@@ -1513,6 +1657,7 @@ const MODS = (function () {
     }
     // ---- per-frame work ----
     perFrame() {
+      const RAM = this.game.RAM, A = this.game.A;
       const g = this.gb, game = this.game;
       const inBattle = g.rbRaw(RAM.isInBattle);
       // Hybrid / glitch Pokédex lockup guard: when facing a glitch Pokémon whose Pokédex page would lock up,
@@ -1520,7 +1665,7 @@ const MODS = (function () {
       if (inBattle === 1 && !this.wasInBattle) {
         const sp = g.rbRaw(RAM.enemySpecies2);
         this.lastBattleSpecies = sp;
-        const gi = (typeof PKR !== 'undefined' ? PKR : require('./gamelib.js')).GLITCH_INFO[sp];
+        const PK = typeof PKR !== 'undefined' ? PKR : require('./gamelib.js'), gi = (game.yellow ? PK.YGLITCH_INFO : PK.GLITCH_INFO)[sp];
         if (this.fix.dexlock && gi && gi.fixes && gi.fixes.includes('dexlock')) {
           const dex = game.dexNum(sp);
           if (dex >= 1 && dex <= 151 && !game.getDexFlag('own', dex)) {
@@ -1531,13 +1676,13 @@ const MODS = (function () {
       }
       if (!inBattle && this.wasInBattle && this.sgThisBattle) {
         this.sgThisBattle = false;
-        if (this.fix.superglitch) { const v = g.rbRaw(0xcfc4); if (v & 1) { g.wbRaw(0xcfc4, v & 0xfe); this.say('Super Glitch fix: cleared the post-battle freeze flag ($CFC4 odd).', 'fix'); } }
+        if (this.fix.superglitch) { const v = g.rbRaw(A.cfc4); if (v & 1) { g.wbRaw(A.cfc4, v & 0xfe); this.say('Super Glitch fix: cleared the post-battle freeze flag ($CFC4 odd).', 'fix'); } }
       }
       this.wasInBattle = inBattle;
       // cheats
       if (this.cheats.infMoney) game.setMoney(999999);
       if (this.cheats.noEncounters) g.wbRaw(RAM.grassRate, 0);
-            if (this.cheats.infPP && inBattle) for (let i = 0; i < 4; i++) { const a = 0xd02d + i; const v = g.rbRaw(a); if ((v & 63) < 5) g.wbRaw(a, (v & 0xc0) | 30); }
+            if (this.cheats.infPP && inBattle) for (let i = 0; i < 4; i++) { const a = A.pp + i; const v = g.rbRaw(a); if ((v & 63) < 5) g.wbRaw(a, (v & 0xc0) | 30); }
       for (const c of this.gs) if (c.on) { if (c.type === 0x01 || c.type === 0x91 || c.type === 0x90 || c.type === 0x80) g.wbRaw(c.addr, c.val); }
       // freeze catcher
       if (this.freeze.enabled && !this.freeze.tripped) {
@@ -1565,7 +1710,625 @@ const MODS = (function () {
 })();
 if (typeof module !== 'undefined') module.exports = MODS;
 </script>
-<script>const TEST = {"0":{"enemy":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}},"player":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":1,"dex":0}}},"1f":{"enemy":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}},"player":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":1,"dex":0}}},"b6":{"enemy":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}},"player":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}}},"b7":{"enemy":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}},"player":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}}},"b8":{"enemy":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}},"player":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}}},"bf":{"enemy":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}},"player":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}}},"c0":{"enemy":{"off":"NO MENU","on":"NO MENU","fx":{"sb":0,"clamp":0,"dex":0}},"player":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}}},"c1":{"enemy":{"off":"NO MENU","on":"ok","fx":{"sb":0,"clamp":3,"dex":0}},"player":{"off":"FREEZE@1230","on":"ok","fx":{"sb":0,"clamp":2,"dex":0}}},"c2":{"enemy":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}},"player":{"off":"FREEZE@941","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}}},"c3":{"enemy":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":1}},"player":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}}},"c4":{"enemy":{"off":"NO MENU","on":"ok","fx":{"sb":0,"clamp":3,"dex":0}},"player":{"off":"FREEZE@1254","on":"ok","fx":{"sb":0,"clamp":2,"dex":0}}},"c5":{"enemy":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}},"player":{"off":"FREEZE@1730","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}}},"ca":{"enemy":{"off":"NO MENU","on":"ok","fx":{"sb":0,"clamp":3,"dex":0}},"player":{"off":"FREEZE@1395","on":"ok","fx":{"sb":0,"clamp":2,"dex":0}}},"d4":{"enemy":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":1}},"player":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}}},"d5":{"enemy":{"off":"NO MENU","on":"ok","fx":{"sb":0,"clamp":3,"dex":0}},"player":{"off":"FREEZE@1229","on":"ok","fx":{"sb":0,"clamp":2,"dex":0}}},"d6":{"enemy":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}},"player":{"off":"FREEZE@1568","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}}},"d8":{"enemy":{"off":"NO MENU","on":"ok","fx":{"sb":0,"clamp":3,"dex":0}},"player":{"off":"NO MENU","on":"ok","fx":{"sb":0,"clamp":2,"dex":0}}},"db":{"enemy":{"off":"NO MENU","on":"ok","fx":{"sb":0,"clamp":3,"dex":0}},"player":{"off":"FREEZE@1204","on":"ok","fx":{"sb":0,"clamp":2,"dex":0}}},"dc":{"enemy":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":1,"dex":1}},"player":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":1,"dex":0}}},"e1":{"enemy":{"off":"FREEZE@785","on":"NO MENU","fx":{"sb":0,"clamp":3,"dex":0}},"player":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":1,"dex":0}}},"e2":{"enemy":{"off":"FREEZE@378","on":"ok","fx":{"sb":0,"clamp":1,"dex":0}},"player":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}}},"e5":{"enemy":{"off":"FREEZE@378","on":"ok","fx":{"sb":0,"clamp":1,"dex":0}},"player":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}}},"e8":{"enemy":{"off":"FREEZE@378","on":"NO MENU","fx":{"sb":0,"clamp":1,"dex":0}},"player":{"off":"NO MENU","on":"NO MENU","fx":{"sb":0,"clamp":0,"dex":0}}},"ea":{"enemy":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}},"player":{"off":"FREEZE@941","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}}},"eb":{"enemy":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}},"player":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}}},"ed":{"enemy":{"off":"FREEZE@371","on":"ok","fx":{"sb":0,"clamp":1,"dex":0}},"player":{"off":"ok","on":"NO MENU","fx":{"sb":0,"clamp":2,"dex":0}}},"ef":{"enemy":{"off":"FREEZE@371","on":"ok","fx":{"sb":0,"clamp":1,"dex":0}},"player":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":2,"dex":0}}},"f1":{"enemy":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}},"player":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":1,"dex":0}}},"f5":{"enemy":{"off":"FREEZE@426","on":"ok","fx":{"sb":0,"clamp":2,"dex":0}},"player":{"off":"FREEZE@1202","on":"ok","fx":{"sb":0,"clamp":2,"dex":0}}},"f7":{"enemy":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}},"player":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}}},"f9":{"enemy":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}},"player":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":1,"dex":0}}},"ff":{"enemy":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}},"player":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}}},"d2":{"enemy":{"off":"NO MENU","on":"ok","fx":{"sb":0,"clamp":3,"dex":0}},"player":{"off":"FREEZE@1402","on":"ok","fx":{"sb":0,"clamp":2,"dex":0}}}};</script>
+<script>const TEST = {"0":{"enemy":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}},"player":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":1,"dex":0}}},"1f":{"enemy":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}},"player":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":1,"dex":0}}},"b6":{"enemy":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}},"player":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}}},"b7":{"enemy":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}},"player":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}}},"b8":{"enemy":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}},"player":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}}},"bf":{"enemy":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}},"player":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}}},"c0":{"enemy":{"off":"NO MENU","on":"NO MENU","fx":{"sb":0,"clamp":0,"dex":0}},"player":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}}},"c1":{"enemy":{"off":"NO MENU","on":"ok","fx":{"sb":0,"clamp":3,"dex":0}},"player":{"off":"FREEZE@1230","on":"ok","fx":{"sb":0,"clamp":2,"dex":0}}},"c2":{"enemy":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}},"player":{"off":"FREEZE@941","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}}},"c3":{"enemy":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":1}},"player":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}}},"c4":{"enemy":{"off":"NO MENU","on":"ok","fx":{"sb":0,"clamp":3,"dex":0}},"player":{"off":"FREEZE@1254","on":"ok","fx":{"sb":0,"clamp":2,"dex":0}}},"c5":{"enemy":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}},"player":{"off":"FREEZE@1730","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}}},"ca":{"enemy":{"off":"NO MENU","on":"ok","fx":{"sb":0,"clamp":3,"dex":0}},"player":{"off":"FREEZE@1395","on":"ok","fx":{"sb":0,"clamp":2,"dex":0}}},"d4":{"enemy":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":1}},"player":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}}},"d5":{"enemy":{"off":"NO MENU","on":"ok","fx":{"sb":0,"clamp":3,"dex":0}},"player":{"off":"FREEZE@1229","on":"ok","fx":{"sb":0,"clamp":2,"dex":0}}},"d6":{"enemy":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}},"player":{"off":"FREEZE@1568","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}}},"d8":{"enemy":{"off":"NO MENU","on":"ok","fx":{"sb":0,"clamp":3,"dex":0}},"player":{"off":"NO MENU","on":"ok","fx":{"sb":0,"clamp":2,"dex":0}}},"db":{"enemy":{"off":"NO MENU","on":"ok","fx":{"sb":0,"clamp":3,"dex":0}},"player":{"off":"FREEZE@1204","on":"ok","fx":{"sb":0,"clamp":2,"dex":0}}},"dc":{"enemy":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":1,"dex":1}},"player":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":1,"dex":0}}},"e1":{"enemy":{"off":"FREEZE@785","on":"NO MENU","fx":{"sb":0,"clamp":3,"dex":0}},"player":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":1,"dex":0}}},"e2":{"enemy":{"off":"FREEZE@378","on":"ok","fx":{"sb":0,"clamp":1,"dex":0}},"player":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}}},"e5":{"enemy":{"off":"FREEZE@378","on":"ok","fx":{"sb":0,"clamp":1,"dex":0}},"player":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}}},"e8":{"enemy":{"off":"FREEZE@378","on":"NO MENU","fx":{"sb":0,"clamp":1,"dex":0}},"player":{"off":"NO MENU","on":"NO MENU","fx":{"sb":0,"clamp":0,"dex":0}}},"ea":{"enemy":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}},"player":{"off":"FREEZE@941","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}}},"eb":{"enemy":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}},"player":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}}},"ed":{"enemy":{"off":"FREEZE@371","on":"ok","fx":{"sb":0,"clamp":1,"dex":0}},"player":{"off":"ok","on":"NO MENU","fx":{"sb":0,"clamp":2,"dex":0}}},"ef":{"enemy":{"off":"FREEZE@371","on":"ok","fx":{"sb":0,"clamp":1,"dex":0}},"player":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":2,"dex":0}}},"f1":{"enemy":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}},"player":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":1,"dex":0}}},"f5":{"enemy":{"off":"FREEZE@426","on":"ok","fx":{"sb":0,"clamp":2,"dex":0}},"player":{"off":"FREEZE@1202","on":"ok","fx":{"sb":0,"clamp":2,"dex":0}}},"f7":{"enemy":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}},"player":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}}},"f9":{"enemy":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}},"player":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":1,"dex":0}}},"ff":{"enemy":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}},"player":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}}},"d2":{"enemy":{"off":"NO MENU","on":"ok","fx":{"sb":0,"clamp":3,"dex":0}},"player":{"off":"FREEZE@1402","on":"ok","fx":{"sb":0,"clamp":2,"dex":0}}}};
+const YTEST = {"0":{"enemy":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}},"player":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}}},"20":{"enemy":{"off":"NO MENU","on":"ok","fx":{"sb":0,"clamp":2,"dex":0}},"player":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}}},"32":{"enemy":{"off":"NO MENU","on":"ok","fx":{"sb":0,"clamp":2,"dex":0}},"player":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}}},"34":{"enemy":{"off":"NO MENU","on":"ok","fx":{"sb":0,"clamp":2,"dex":0}},"player":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}}},"38":{"enemy":{"off":"NO MENU","on":"ok","fx":{"sb":0,"clamp":2,"dex":0}},"player":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}}},"43":{"enemy":{"off":"NO MENU","on":"ok","fx":{"sb":0,"clamp":2,"dex":0}},"player":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}}},"44":{"enemy":{"off":"NO MENU","on":"ok","fx":{"sb":0,"clamp":2,"dex":0}},"player":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}}},"45":{"enemy":{"off":"NO MENU","on":"ok","fx":{"sb":0,"clamp":2,"dex":0}},"player":{"off":"NO MENU","on":"NO MENU","fx":{"sb":0,"clamp":0,"dex":0}}},"50":{"enemy":{"off":"NO MENU","on":"ok","fx":{"sb":0,"clamp":2,"dex":0}},"player":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}}},"51":{"enemy":{"off":"NO MENU","on":"ok","fx":{"sb":0,"clamp":2,"dex":0}},"player":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}}},"56":{"enemy":{"off":"NO MENU","on":"ok","fx":{"sb":0,"clamp":2,"dex":0}},"player":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}}},"57":{"enemy":{"off":"NO MENU","on":"ok","fx":{"sb":0,"clamp":2,"dex":0}},"player":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}}},"73":{"enemy":{"off":"NO MENU","on":"ok","fx":{"sb":0,"clamp":2,"dex":0}},"player":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}}},"79":{"enemy":{"off":"NO MENU","on":"ok","fx":{"sb":0,"clamp":2,"dex":0}},"player":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}}},"86":{"enemy":{"off":"NO MENU","on":"ok","fx":{"sb":0,"clamp":2,"dex":0}},"player":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}}},"87":{"enemy":{"off":"NO MENU","on":"ok","fx":{"sb":0,"clamp":2,"dex":0}},"player":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}}},"89":{"enemy":{"off":"NO MENU","on":"ok","fx":{"sb":0,"clamp":2,"dex":0}},"player":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}}},"92":{"enemy":{"off":"NO MENU","on":"ok","fx":{"sb":0,"clamp":2,"dex":0}},"player":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}}},"1f":{"enemy":{"off":"NO MENU","on":"ok","fx":{"sb":0,"clamp":2,"dex":0}},"player":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}}},"3d":{"enemy":{"off":"NO MENU","on":"ok","fx":{"sb":0,"clamp":2,"dex":0}},"player":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}}},"3e":{"enemy":{"off":"NO MENU","on":"ok","fx":{"sb":0,"clamp":2,"dex":0}},"player":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}}},"3f":{"enemy":{"off":"NO MENU","on":"ok","fx":{"sb":0,"clamp":2,"dex":0}},"player":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}}},"4f":{"enemy":{"off":"NO MENU","on":"ok","fx":{"sb":0,"clamp":2,"dex":0}},"player":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}}},"5e":{"enemy":{"off":"NO MENU","on":"ok","fx":{"sb":0,"clamp":2,"dex":0}},"player":{"off":"NO MENU","on":"NO MENU","fx":{"sb":0,"clamp":0,"dex":0}}},"5f":{"enemy":{"off":"NO MENU","on":"ok","fx":{"sb":0,"clamp":2,"dex":0}},"player":{"off":"NO MENU","on":"NO MENU","fx":{"sb":0,"clamp":0,"dex":0}}},"7a":{"enemy":{"off":"NO MENU","on":"ok","fx":{"sb":0,"clamp":2,"dex":0}},"player":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}}},"7f":{"enemy":{"off":"NO MENU","on":"ok","fx":{"sb":0,"clamp":2,"dex":0}},"player":{"off":"NO MENU","on":"NO MENU","fx":{"sb":0,"clamp":0,"dex":0}}},"8c":{"enemy":{"off":"NO MENU","on":"ok","fx":{"sb":0,"clamp":2,"dex":0}},"player":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}}},"9c":{"enemy":{"off":"NO MENU","on":"ok","fx":{"sb":0,"clamp":2,"dex":0}},"player":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}}},"9f":{"enemy":{"off":"NO MENU","on":"ok","fx":{"sb":0,"clamp":2,"dex":0}},"player":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}}},"a0":{"enemy":{"off":"NO MENU","on":"ok","fx":{"sb":0,"clamp":2,"dex":0}},"player":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}}},"a1":{"enemy":{"off":"NO MENU","on":"ok","fx":{"sb":0,"clamp":2,"dex":0}},"player":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}}},"a2":{"enemy":{"off":"NO MENU","on":"ok","fx":{"sb":0,"clamp":2,"dex":0}},"player":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}}},"ac":{"enemy":{"off":"NO MENU","on":"ok","fx":{"sb":0,"clamp":2,"dex":0}},"player":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}}},"ae":{"enemy":{"off":"NO MENU","on":"ok","fx":{"sb":0,"clamp":2,"dex":0}},"player":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}}},"af":{"enemy":{"off":"NO MENU","on":"ok","fx":{"sb":0,"clamp":2,"dex":0}},"player":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}}},"b5":{"enemy":{"off":"NO MENU","on":"ok","fx":{"sb":0,"clamp":2,"dex":0}},"player":{"off":"NO MENU","on":"NO MENU","fx":{"sb":0,"clamp":0,"dex":0}}},"b6":{"enemy":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}},"player":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}}},"b7":{"enemy":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}},"player":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}}},"b8":{"enemy":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}},"player":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}}},"bf":{"enemy":{"off":"FREEZE@509","on":"ok","fx":{"sb":0,"clamp":1,"dex":0}},"player":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}}},"c0":{"enemy":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}},"player":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}}},"c1":{"enemy":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":2,"dex":0}},"player":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}}},"c2":{"enemy":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":1,"dex":0}},"player":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}}},"c3":{"enemy":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":1,"dex":1}},"player":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":1,"dex":0}}},"c4":{"enemy":{"off":"FREEZE@1123","on":"ok","fx":{"sb":0,"clamp":2,"dex":0}},"player":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}}},"c5":{"enemy":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}},"player":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}}},"c6":{"enemy":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}},"player":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}}},"c7":{"enemy":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}},"player":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}}},"c8":{"enemy":{"off":"NO MENU","on":"ok","fx":{"sb":0,"clamp":2,"dex":0}},"player":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}}},"c9":{"enemy":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}},"player":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}}},"ca":{"enemy":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":1,"dex":0}},"player":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}}},"cb":{"enemy":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}},"player":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}}},"cc":{"enemy":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":1,"dex":0}},"player":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}}},"cd":{"enemy":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":1,"dex":0}},"player":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}}},"ce":{"enemy":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":1,"dex":0}},"player":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}}},"cf":{"enemy":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":1,"dex":0}},"player":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}}},"d0":{"enemy":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}},"player":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}}},"d1":{"enemy":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":1,"dex":0}},"player":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}}},"d2":{"enemy":{"off":"NO MENU","on":"NO MENU","fx":{"sb":0,"clamp":0,"dex":0}},"player":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}}},"d3":{"enemy":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":1,"dex":0}},"player":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}}},"d4":{"enemy":{"off":"NO MENU","on":"NO MENU","fx":{"sb":0,"clamp":0,"dex":1}},"player":{"off":"NO MENU","on":"NO MENU","fx":{"sb":0,"clamp":0,"dex":0}}},"d5":{"enemy":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}},"player":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}}},"d6":{"enemy":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}},"player":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}}},"d7":{"enemy":{"off":"NO MENU","on":"NO MENU","fx":{"sb":0,"clamp":0,"dex":0}},"player":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}}},"d8":{"enemy":{"off":"NO MENU","on":"NO MENU","fx":{"sb":0,"clamp":2,"dex":0}},"player":{"off":"NO MENU","on":"NO MENU","fx":{"sb":0,"clamp":0,"dex":0}}},"d9":{"enemy":{"off":"FREEZE@1476","on":"ok","fx":{"sb":0,"clamp":3,"dex":0}},"player":{"off":"NO MENU","on":"ok","fx":{"sb":0,"clamp":2,"dex":0}}},"da":{"enemy":{"off":"NO MENU","on":"NO MENU","fx":{"sb":0,"clamp":0,"dex":0}},"player":{"off":"NO MENU","on":"NO MENU","fx":{"sb":0,"clamp":0,"dex":0}}},"db":{"enemy":{"off":"FREEZE@509","on":"ok","fx":{"sb":0,"clamp":1,"dex":0}},"player":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}}},"dc":{"enemy":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":2,"dex":0}},"player":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":2,"dex":0}}},"dd":{"enemy":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":2,"dex":0}},"player":{"off":"NO MENU","on":"ok","fx":{"sb":0,"clamp":1,"dex":0}}},"de":{"enemy":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}},"player":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}}},"df":{"enemy":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}},"player":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":1,"dex":0}}},"e0":{"enemy":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":1,"dex":0}},"player":{"off":"FREEZE@1736","on":"ok","fx":{"sb":0,"clamp":1,"dex":0}}},"e1":{"enemy":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":1,"dex":0}},"player":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}}},"e2":{"enemy":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":2,"dex":0}},"player":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":2,"dex":0}}},"e3":{"enemy":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":2,"dex":0}},"player":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":1,"dex":0}}},"e4":{"enemy":{"off":"FREEZE@509","on":"ok","fx":{"sb":0,"clamp":1,"dex":0}},"player":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}}},"e5":{"enemy":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}},"player":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}}},"e6":{"enemy":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}},"player":{"off":"NO MENU","on":"ok","fx":{"sb":0,"clamp":2,"dex":0}}},"e7":{"enemy":{"off":"FREEZE@1123","on":"ok","fx":{"sb":0,"clamp":2,"dex":0}},"player":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}}},"e8":{"enemy":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}},"player":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}}},"e9":{"enemy":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}},"player":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}}},"ea":{"enemy":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}},"player":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}}},"eb":{"enemy":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":1,"dex":0}},"player":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}}},"ec":{"enemy":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":2,"dex":0}},"player":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}}},"ed":{"enemy":{"off":"FREEZE@1405","on":"ok","fx":{"sb":0,"clamp":3,"dex":0}},"player":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}}},"ee":{"enemy":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":1,"dex":0}},"player":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}}},"ef":{"enemy":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}},"player":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}}},"f0":{"enemy":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}},"player":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}}},"f1":{"enemy":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}},"player":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}}},"f2":{"enemy":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}},"player":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}}},"f3":{"enemy":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":1,"dex":0}},"player":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}}},"f4":{"enemy":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":2,"dex":0}},"player":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}}},"f5":{"enemy":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}},"player":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}}},"f6":{"enemy":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":1,"dex":0}},"player":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}}},"f7":{"enemy":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}},"player":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}}},"f8":{"enemy":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}},"player":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}}},"f9":{"enemy":{"off":"NO MENU","on":"ok","fx":{"sb":0,"clamp":2,"dex":0}},"player":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}}},"fa":{"enemy":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":1,"dex":0}},"player":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}}},"fb":{"enemy":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":1,"dex":0}},"player":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}}},"fc":{"enemy":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}},"player":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}}},"fd":{"enemy":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}},"player":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}}},"fe":{"enemy":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}},"player":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}}},"ff":{"enemy":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":1,"dex":0}},"player":{"off":"ok","on":"ok","fx":{"sb":0,"clamp":0,"dex":0}}}};</script>
+<script>// ===== Arena: battle driver for linked Pokémon Red/Blue games =====
+// Reads the battle screen from RAM, turns choices (move k / switch to slot s) into menu input,
+// auto-advances battle text, and reports when a side needs a decision.
+"use strict";
+const ARENA = (function () {
+  const P = typeof PKR !== 'undefined' ? PKR : require('./gamelib.js');
+  const enc = s => P.encode(s, s.length).slice(0, s.length);
+  const PAT = { FIGHT: enc('FIGHT'), TYPE: enc('TYPE/'), SWITCH: enc('SWITCH'), STATS: enc('STATS'), CHOOSE: enc('Choose a'), BRING: enc('Bring out') };
+
+  function hasText(gb, pat, from, to) {
+    from = from || 0xc3a0; to = to || 0xc508;
+    for (let a = from; a < to - pat.length; a++) { let k = 0; while (k < pat.length && gb.rbRaw(a + k) === pat[k]) k++; if (k === pat.length) return true; }
+    return false;
+  }
+  function boxLines(gb) { // the two text lines of the bottom box
+    const line = r => { const b = []; for (let c = 1; c < 19; c++) b.push(gb.rbRaw(0xc3a0 + r * 20 + c)); return P.decode(b.map(x => x === 0x50 ? 0x7f : x), 40).trim(); };
+    return [line(14), line(16)].filter(Boolean);
+  }
+  function battler(gb, base) {
+    const r = a => gb.rbRaw(base + a), r16 = a => (r(a) << 8) | r(a + 1);
+    return { species: r(0), hp: r16(1), status: r(4), type1: r(5), type2: r(6), moves: [r(8), r(9), r(10), r(11)], level: r(14), maxhp: r16(15), pp: [r(25), r(26), r(27), r(28)] };
+  }
+
+  class Side {
+    constructor(gb, game, name) {
+      this.gb = gb; this.game = game; this.name = name;
+      this.choice = null;      // {kind:'move', slot} | {kind:'switch', slot}
+      this.hold = 0; this.cool = 0; this.need = null; this.lastLines = '';
+      this.log = []; this.onNeed = null; this.onLog = null; this.lastActive = -1;
+    }
+    state() {
+      const g = this.gb;
+      if (hasText(g, PAT.SWITCH) && hasText(g, PAT.STATS)) return 'submenu';
+      if (hasText(g, PAT.CHOOSE) || hasText(g, PAT.BRING)) return 'party';
+      if (hasText(g, PAT.TYPE)) return 'moves';
+      if (hasText(g, PAT.FIGHT)) return 'main';
+      return 'other';
+    }
+    press(btn, frames) { this.gb.buttons = btn; this.hold = frames || 5; this.cool = 14; }
+    // call once per frame BEFORE running the frame
+    tick() {
+      const g = this.gb;
+      if (this.hold > 0) { this.hold--; if (!this.hold) g.buttons = 0; return; }
+      if (this.cool > 0) { this.cool--; return; }
+      // battle text types out letter by letter: keep extending the pending line, log it once it's complete
+      const lines = boxLines(g).join(' ').replace(/[│▶▼]/g, '').replace(/\s+/g, ' ').trim();
+      if (lines !== this.lastLines) {
+        const pend = this.lastLines;
+        if (pend && !lines.startsWith(pend) && !/FIGHT|TYPE\//.test(pend)) this.emit(pend);
+        this.lastLines = lines;
+      }
+      if (!g.rbRaw(this.game.RAM.isInBattle)) return;
+      const st = this.state(), c = this.choice;
+      if (this.submitted) { // keep the choice until its menu actually closes; retry if the game ignored the press
+        if (st === this.submitted.state) { if (++this.submitted.frames > 45) { this.submitted = null; } else return; }
+        else { this.submitted = null; if (this.choiceDone) { this.choice = null; this.need = null; this.choiceDone = false; } }
+      }
+      if (st === 'main') {
+        if (!c) { this.ask('turn'); return; }
+        // steer with real buttons: left column = FIGHT/ITEM, right column = PkMn/RUN
+        const wantX = c.kind === 'move' ? 0x09 : 0x0f, x = g.rbRaw(0xcc25), row = g.rbRaw(0xcc26);
+        if (x !== wantX) { this.press(wantX > x ? 16 : 32); return; }
+        if (row !== 0) { this.press(64); return; }
+        this.press(1); return;
+      }
+      if (st === 'moves') {
+        if (!c || c.kind !== 'move') { this.press(2); return; } // B back out
+        g.wbRaw(0xcc26, (c.slot & 3) + 1); this.press(1); this.submitted = { state: 'moves', frames: 0 }; this.choiceDone = true; return; // move list cursor is 1-based
+      }
+      if (st === 'party') {
+        if (!c || c.kind !== 'switch') { this.ask('faint'); return; }
+        g.wbRaw(0xcc26, c.slot); this.press(1);
+        this.submitted = { state: 'party', frames: 0 }; if (this.need === 'faint') this.choiceDone = true; // replacing a fainted Pokémon has no SWITCH/STATS submenu
+        return;
+      }
+      if (st === 'submenu') { g.wbRaw(0xcc26, 0); this.press(1); this.submitted = { state: 'submenu', frames: 0 }; this.choiceDone = true; return; }
+      // plain text waiting for a button: advance it (the ▼ arrow sits at row 16, column 18)
+      if (g.rbRaw(0xc3a0 + 16 * 20 + 18) === 0xee) this.press(1, 3);
+    }
+    emit(line) { if (line && line !== this.log[this.log.length - 1]) { this.log.push(line); if (this.onLog) this.onLog(line); } }
+    ask(kind) { if (this.need === kind) return; this.need = kind; if (this.onNeed) this.onNeed(kind, this); }
+    choose(ch) { this.choice = ch; }
+    view() {
+      const g = this.gb, game = this.game;
+      const A = this.game.A, me = battler(g, A.battleMon), foe = battler(g, A.enemyMon);
+      const party = game.party();
+      return { me, foe, party, active: g.rbRaw(0xcc2f), inBattle: g.rbRaw(this.game.RAM.isInBattle), state: this.state() };
+    }
+  }
+
+  // ---- start a real link battle between two linked games ----
+  // Sets the link state to "start battle" and calls CableClub_DoBattleOrTrade (01:5317) from the overworld loop.
+  function startLinkBattle(gb, master, game) {
+    const A = game ? game.A : P.CODE.red, LOOP = A.owLoop;
+    gb.wbRaw(A.linkState, 3); gb.wbRaw(0xffaa, master ? 2 : 1);
+    if (!master) gb.io[2] = 0x80;
+    let saved = null; gb.injected = false;
+    gb.execHook[LOOP] = 1;
+    gb.execHooks[LOOP] = (c) => {
+      if (!saved && !c.injected) { c.injected = true; saved = [c.romBank, c.rbRaw(0xffb8)]; c.push(LOOP); c.romBank = A.cable[0]; c.wbRaw(0xffb8, A.cable[0]); c.pc = A.cable[1]; return 'skip'; }
+      if (saved) { c.romBank = saved[0]; c.wbRaw(0xffb8, saved[1]); saved = null; }
+    };
+  }
+
+  // ---- bot: pick the move with the best power × type effectiveness (falls back to random) ----
+  function typeChart(game) {
+    if (game._typeChart) return game._typeChart;
+    const rom = game.gb.rom; let start = -1;
+    // TypeEffects table starts with WATER(0x15) FIRE(0x14) 20(super effective) ...
+    for (let i = 0; i < rom.length - 6; i++) if (rom[i] === 0x15 && rom[i + 1] === 0x14 && rom[i + 2] === 20 && rom[i + 3] === 0x14 && rom[i + 4] === 0x16 && rom[i + 5] === 20) { start = i; break; }
+    const t = {}; if (start >= 0) for (let p = start; rom[p] !== 0xff && p < start + 400; p += 3) t[rom[p] + ',' + rom[p + 1]] = rom[p + 2] / 10;
+    return (game._typeChart = t);
+  }
+  function moveData(game, mv) { const rom = game.gb.rom, base = game.T.moves; if (base == null || base < 0) game.movePP(1); const o = game.T.moves + ((mv - 1) & 255) * 6; return { effect: rom[o + 1], power: rom[o + 2], type: rom[o + 3], acc: rom[o + 4] }; }
+  function botChoice(side, level) {
+    const v = side.view(), game = side.game, chart = typeChart(game);
+    if (side.need === 'faint') { const alive = v.party.map((m, i) => ({ m, i })).filter(x => x.m.hp > 0 && x.i !== v.active); return { kind: 'switch', slot: alive.length ? alive[0].i : 0 }; }
+    const opts = [];
+    v.me.moves.forEach((mv, k) => {
+      if (!mv || !(v.me.pp[k] & 63)) return;
+      let score = Math.random() * 10;
+      if (level !== 'random' && mv <= 165) {
+        const d = moveData(game, mv); let mult = 1;
+        for (const dt of [v.foe.type1, v.foe.type2 === v.foe.type1 ? -1 : v.foe.type2]) if (dt >= 0 && chart[d.type + ',' + dt] !== undefined) mult *= chart[d.type + ',' + dt];
+        score += d.power * mult * (d.acc / 255) * ((d.type === v.me.type1 || d.type === v.me.type2) ? 1.5 : 1);
+      }
+      opts.push({ k, score });
+    });
+    if (!opts.length) return { kind: 'move', slot: 0 };
+    opts.sort((a, b) => b.score - a.score);
+    return { kind: 'move', slot: opts[0].k };
+  }
+
+  // ---- boot a fresh game to the overworld (deterministic): title -> New Game -> intro skipped -> bedroom ----
+  function bootToOverworld(gb, mods) {
+    mods.cheats.skipIntro = true;
+    let inOverworld = false;
+    const LOOP = mods.game.A.owLoop, prevHook = gb.execHooks[LOOP];
+    gb.execHook[LOOP] = 1; gb.execHooks[LOOP] = () => { inOverworld = true; };
+    const run = n => { for (let i = 0; i < n && !inOverworld; i++) { gb.runFrame(); mods.perFrame(); } };
+    const tap = (b, n) => { gb.buttons = b; run(5); gb.buttons = 0; run(n || 30); };
+    run(1500);                       // Game Freak logo + intro movie (any button skips, but this keeps it deterministic)
+    tap(8, 60); tap(1, 60);          // START at the title, A on NEW GAME
+    for (let k = 0; k < 120 && !inOverworld; k++) tap(1, 20); // Oak's last lines until the overworld loop runs
+    gb.execHooks[LOOP] = prevHook; if (!prevHook) gb.execHook[LOOP] = 0;
+    gb.buttons = 0;
+    return inOverworld;
+  }
+
+  return { Side, startLinkBattle, botChoice, boxLines, battler, hasText, bootToOverworld };
+})();
+if (typeof module !== 'undefined') module.exports = ARENA;
+</script>
+<script>// ===== Online: Firebase Realtime Database over REST + Server-Sent Events (no SDK needed) =====
+"use strict";
+const NET = (function () {
+  const CFG = {
+    apiKey: 'AIzaSyAXrhfpyoNNnmUFY8mGJ0Y03DcPh1hIJGA',
+    databaseURL: 'https://pkmnmultiplayer-default-rtdb.firebaseio.com',
+    authURL: 'https://identitytoolkit.googleapis.com/v1/accounts:signUp',
+    refreshURL: 'https://securetoken.googleapis.com/v1/token',
+  };
+  const LS = { get: k => { try { return localStorage.getItem(k); } catch (e) { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch (e) { } } };
+  let token = null, uid = null, expires = 0, refresh = LS.get('glitchlab.refresh');
+
+  async function signIn() {
+    if (token && Date.now() < expires - 60000) return uid;
+    if (refresh) {
+      const r = await fetch(`${CFG.refreshURL}?key=${CFG.apiKey}`, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: `grant_type=refresh_token&refresh_token=${encodeURIComponent(refresh)}` });
+      if (r.ok) { const j = await r.json(); token = j.id_token; uid = j.user_id; refresh = j.refresh_token; expires = Date.now() + (+j.expires_in) * 1000; LS.set('glitchlab.refresh', refresh); return uid; }
+    }
+    const r = await fetch(`${CFG.authURL}?key=${CFG.apiKey}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ returnSecureToken: true }) });
+    if (!r.ok) throw new Error('Sign-in failed (' + r.status + '). Is Anonymous sign-in turned on in Firebase?');
+    const j = await r.json(); token = j.idToken; uid = j.localId; refresh = j.refreshToken; expires = Date.now() + (+j.expiresIn) * 1000; LS.set('glitchlab.refresh', refresh);
+    return uid;
+  }
+  const url = path => `${CFG.databaseURL}/${path}.json?auth=${encodeURIComponent(token)}`;
+  async function req(method, path, data) {
+    await signIn();
+    const r = await fetch(url(path), { method, headers: { 'Content-Type': 'application/json' }, body: data === undefined ? undefined : JSON.stringify(data) });
+    if (!r.ok) throw new Error(`${method} ${path} failed (${r.status})`);
+    return r.json();
+  }
+  const get = p => req('GET', p), put = (p, d) => req('PUT', p, d), patch = (p, d) => req('PATCH', p, d), del = p => req('DELETE', p);
+
+  // live mirror of a path via SSE; cb(data) on every change. Returns stop().
+  function watch(path, cb) {
+    let es = null, stopped = false, data = null;
+    const setAt = (rel, val) => {
+      if (rel === '/' || rel === '') { data = val; return; }
+      const parts = rel.split('/').filter(Boolean);
+      if (data === null || typeof data !== 'object') data = {};
+      let o = data; for (let i = 0; i < parts.length - 1; i++) { if (o[parts[i]] == null || typeof o[parts[i]] !== 'object') o[parts[i]] = {}; o = o[parts[i]]; }
+      if (val === null) delete o[parts[parts.length - 1]]; else o[parts[parts.length - 1]] = val;
+    };
+    const open = async () => {
+      if (stopped) return;
+      await signIn();
+      es = new EventSource(url(path));
+      es.addEventListener('put', e => { const m = JSON.parse(e.data); setAt(m.path, m.data); cb(data); });
+      es.addEventListener('patch', e => { const m = JSON.parse(e.data); for (const k in m.data) setAt((m.path === '/' ? '' : m.path) + '/' + k, m.data[k]); cb(data); });
+      es.addEventListener('auth_revoked', () => { es.close(); token = null; open(); });
+      es.addEventListener('cancel', () => { es.close(); setTimeout(open, 3000); });
+      es.onerror = () => { if (es.readyState === 2 && !stopped) setTimeout(open, 3000); };
+    };
+    open();
+    return () => { stopped = true; if (es) es.close(); };
+  }
+
+  const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  const newCode = () => Array.from({ length: 6 }, () => CODE_CHARS[(Math.random() * CODE_CHARS.length) | 0]).join('');
+
+  // ---- rooms ----
+  async function createRoom({ name, team, format, isPublic }) {
+    await signIn();
+    const code = newCode(), created = Date.now();
+    await put(`rooms/${code}`, { host: uid, hostName: name, hostTeam: team, format, created, status: 'waiting' });
+    if (isPublic) await put(`lobby/${code}`, { host: uid, hostName: name, format, created, status: 'waiting' });
+    return code;
+  }
+  async function joinRoom(code, { name, team }) {
+    await signIn();
+    code = code.trim().toUpperCase();
+    const room = await get(`rooms/${code}`);
+    if (!room) throw new Error(`No room with code ${code}.`);
+    if (room.guest && room.guest !== uid) throw new Error('That room is already full.');
+    if (room.host === uid) throw new Error("That's your own room.");
+    await patch(`rooms/${code}`, { guest: uid, guestName: name, guestTeam: team, status: 'playing' });
+    return code;
+  }
+  const choose = (code, role, i, choice) => put(`rooms/${code}/choices/${role}/${i}`, choice);
+  const setLobbyStatus = (code, status) => patch(`lobby/${code}`, { status }).catch(() => { });
+  const closeRoom = async (code) => { await del(`lobby/${code}`).catch(() => { }); };
+  const finish = (code, result) => patch(`rooms/${code}`, { status: 'done', result }).catch(() => { });
+
+  // ---- matchmaking queue ----
+  function findMatch({ name, team, format }, onMatched) {
+    let stop = false, unwatch = null, beat = null;
+    (async () => {
+      await signIn();
+      const fresh = q => Object.entries(q || {}).filter(([u, e]) => u !== uid && e && !e.match && e.format === format && Date.now() - e.ts < 45000).sort((a, b) => a[1].ts - b[1].ts);
+      const tryInvite = async () => {
+        const waiting = fresh(await get('queue'));
+        if (!waiting.length || stop) return false;
+        const [other, entry] = waiting[0];
+        const code = await createRoom({ name, team, format, isPublic: false });
+        await put(`queue/${other}/match`, code);
+        await del(`queue/${uid}`).catch(() => { });
+        stop = true; if (unwatch) unwatch(); clearInterval(beat);
+        onMatched({ code, role: 'host', opponent: entry.name });
+        return true;
+      };
+      if (await tryInvite()) return;
+      await put(`queue/${uid}`, { name, format, ts: Date.now() });
+      unwatch = watch(`queue/${uid}`, async d => {
+        if (stop || !d || !d.match) return;
+        stop = true; unwatch(); clearInterval(beat);
+        const code = d.match; await del(`queue/${uid}`).catch(() => { });
+        await joinRoom(code, { name, team });
+        onMatched({ code, role: 'guest' });
+      });
+      beat = setInterval(async () => { if (stop) return; await patch(`queue/${uid}`, { ts: Date.now() }).catch(() => { }); await tryInvite().catch(() => { }); }, 8000);
+    })().catch(e => onMatched({ error: e.message }));
+    return () => { stop = true; if (unwatch) unwatch(); clearInterval(beat); del(`queue/${uid}`).catch(() => { }); };
+  }
+
+  return { CFG, signIn, get, put, patch, del, watch, createRoom, joinRoom, choose, setLobbyStatus, closeRoom, finish, findMatch, get uid() { return uid; } };
+})();
+if (typeof module !== 'undefined') module.exports = NET;
+</script>
+<script>// ===== Battle Arena UI: team builder, bots, two players, online rooms & matchmaking =====
+"use strict";
+(function () {
+  const $ = (s, el) => (el || document).querySelector(s);
+  const h = (tag, attrs, ...kids) => {
+    const e = document.createElement(tag);
+    if (attrs) for (const k in attrs) { const v = attrs[k]; if (k === 'class') e.className = v; else if (k.startsWith('on')) e.addEventListener(k.slice(2), v); else if (v === true) e.setAttribute(k, ''); else if (v !== false && v != null) e.setAttribute(k, v); }
+    for (const c of kids.flat()) if (c != null && c !== false) e.append(c.nodeType ? c : document.createTextNode(String(c)));
+    return e;
+  };
+  const hx = v => v.toString(16).toUpperCase().padStart(2, '0');
+  const LS = { get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } } };
+  const TYPES = { 0: 'Normal', 1: 'Fighting', 2: 'Flying', 3: 'Poison', 4: 'Ground', 5: 'Rock', 6: 'Bird', 7: 'Bug', 8: 'Ghost', 0x14: 'Fire', 0x15: 'Water', 0x16: 'Grass', 0x17: 'Electric', 0x18: 'Psychic', 0x19: 'Ice', 0x1a: 'Dragon' };
+
+  const roms = { red: null, yellow: null }, infos = {}, baseStates = {};
+  const GAMES = { red: 'Red', yellow: 'Yellow' };
+  const verOf = bytes => /^POKEMON YELLOW/.test(String.fromCharCode(...bytes.subarray(0x134, 0x142))) ? 'yellow' : 'red';
+  const info = v => { v = v || 'red'; if (!roms[v]) v = roms.red ? 'red' : 'yellow'; if (!infos[v]) infos[v] = new PKR.Game(new GBCore(roms[v], { sgb: false })); return infos[v]; };
+  const tv = t => (t && t.game) || 'red';
+  // ROMs for the Arena are kept in this browser's own storage (IndexedDB), never uploaded
+  const IDB = {
+    db: null,
+    open() { return this.db || (this.db = new Promise((res, rej) => { const r = indexedDB.open('glitchlab-arena', 1); r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); })); },
+    async get(k) { try { const db = await this.open(); return await new Promise(res => { const q = db.transaction('kv').objectStore('kv').get(k); q.onsuccess = () => res(q.result); q.onerror = () => res(null); }); } catch (e) { return null; } },
+    async set(k, v) { try { const db = await this.open(); db.transaction('kv', 'readwrite').objectStore('kv').put(v, k); } catch (e) { } },
+  };
+  function addRom(bytes) {
+    const v = verOf(bytes), t = String.fromCharCode(...bytes.subarray(0x134, 0x143));
+    if (!/^POKEMON (RED|BLUE|YELLOW)/.test(t)) return null;
+    roms[v] = bytes; delete infos[v]; delete baseStates[v]; IDB.set('rom:' + v, bytes); return v;
+  }
+  let teams = LS.get('glitchlab.teams', null);
+  let myName = LS.get('glitchlab.name', 'RED');
+  let root = null, match = null, unwatchLobby = null, stopFind = null;
+
+  const defaultTeams = () => [
+    { name: 'Glitch squad', mons: [{ species: 0xc1, level: 50 }, { species: 0xc3, level: 50 }, { species: 0xd5, level: 50 }, { species: 0x00, level: 50 }, { species: 0xff, level: 50 }, { species: 0xf5, level: 50 }] },
+    { name: 'Kanto classics', mons: [{ species: 0x54, level: 50 }, { species: 0xb4, level: 50 }, { species: 0x1c, level: 50 }, { species: 0x99, level: 50 }, { species: 0xb0, level: 50 }, { species: 0xb1, level: 50 }] },
+  ];
+
+  // ---------- open / close ----------
+  async function open(romBytes) {
+    addRom(romBytes);
+    for (const v of ['red', 'yellow']) if (!roms[v]) { const b = await IDB.get('rom:' + v); if (b) roms[v] = b; }
+    if (!teams) { teams = defaultTeams(); LS.set('glitchlab.teams', teams); }
+    root = $('#arena'); root.classList.add('show');
+    window.GlitchLab && window.GlitchLab.setPaused && window.GlitchLab.setPaused(true);
+    home();
+  }
+  function close() {
+    endMatch(); if (unwatchLobby) { unwatchLobby(); unwatchLobby = null; } if (stopFind) { stopFind(); stopFind = null; }
+    root.classList.remove('show'); root.innerHTML = '';
+    window.GlitchLab && window.GlitchLab.setPaused && window.GlitchLab.setPaused(false);
+  }
+  const topbar = (title, back) => h('div', { class: 'ar-top' }, back ? h('button', { onclick: back }, 'Back') : null, h('h1', null, title), h('span', { class: 'grow' }), h('button', { class: 'ghost', onclick: close }, 'Close Arena'));
+
+  // ---------- home ----------
+  function home() {
+    if (stopFind) { stopFind(); stopFind = null; }
+    root.innerHTML = '';
+    const name = h('input', { type: 'text', value: myName, maxlength: 7, 'aria-label': 'Your trainer name', oninput: e => { myName = e.target.value.toUpperCase().replace(/[^A-Z0-9 ]/g, '').slice(0, 7) || 'RED'; LS.set('glitchlab.name', myName); } });
+    const teamSel = () => h('select', { 'aria-label': 'Team' }, teams.map((t, i) => h('option', { value: i }, `${t.name} · ${GAMES[tv(t)]} (${t.mons.length})`)));
+    const t1 = teamSel(), t2 = teamSel(); if (teams.length > 1) t2.value = 1;
+    const bot = h('select', { 'aria-label': 'Bot level' }, h('option', { value: 'smart' }, 'Smart bot'), h('option', { value: 'random' }, 'Random bot'));
+    const botTeam = teamSel(); if (teams.length > 1) botTeam.value = 1;
+    const code = h('input', { type: 'text', placeholder: 'ABC123', maxlength: 6, class: 'mono', style: 'width:110px;text-transform:uppercase', 'aria-label': 'Room code' });
+    const pub = h('input', { type: 'checkbox', checked: true });
+    const status = h('p', { class: 'dim', id: 'arStatus' });
+    const rooms = h('div', { class: 'ar-rooms' }, h('p', { class: 'dim' }, 'Connecting…'));
+    root.append(topbar('Battle Arena'), h('div', { class: 'ar-grid' },
+      h('section', { class: 'ar-card' }, h('h2', null, 'Your games'),
+        ...Object.entries(GAMES).map(([v, n]) => h('div', { class: 'row', style: 'margin-bottom:6px' }, h('span', { style: 'min-width:60px' }, n), roms[v] ? h('span', { style: 'color:var(--ok)' }, 'Loaded') : h('span', { class: 'dim' }, 'Not loaded'),
+          h('button', { onclick: () => pickRom() }, roms[v] ? 'Replace' : `Load ${n} ROM`))),
+        h('p', { class: 'dim', style: 'margin:6px 0 0' }, 'Each team uses Red or Yellow. A Red team vs a Yellow team is a real Red ↔ Yellow link battle, so both players need both ROMs. ROMs stay in this browser and are never uploaded; only your move choices go online.')),
+      h('section', { class: 'ar-card' }, h('h2', null, 'You'),
+        h('div', { class: 'row' }, h('label', { class: 'field' }, 'Trainer name', name), h('label', { class: 'field' }, 'Your team', t1)),
+        h('div', { class: 'row', style: 'margin-top:8px' }, h('button', { onclick: () => teamList() }, 'Team builder'))),
+      h('section', { class: 'ar-card' }, h('h2', null, 'Offline'),
+        h('div', { class: 'row' }, 'Vs', bot, 'using', botTeam, h('button', { class: 'primary', onclick: () => startLocal({ mode: 'bot', teamA: teams[t1.value], teamB: teams[botTeam.value], level: bot.value }) }, 'Battle the bot')),
+        h('div', { class: 'row', style: 'margin-top:8px' }, 'Two players here: Player 2 uses', t2, h('button', { onclick: () => startLocal({ mode: 'hotseat', teamA: teams[t1.value], teamB: teams[t2.value] }) }, 'Start'))),
+      h('section', { class: 'ar-card' }, h('h2', null, 'Online'),
+        h('div', { class: 'row' }, h('button', { class: 'primary', onclick: () => find(teams[t1.value], status) }, 'Find a battle'),
+          h('button', { onclick: async () => { status.textContent = 'Creating a room…'; try { const c = await NET.createRoom({ name: myName, team: packTeam(teams[t1.value]), format: tv(teams[t1.value]), isPublic: pub.checked }); hostWait(c, teams[t1.value]); } catch (e) { status.textContent = e.message; } } }, 'Create a room'),
+          h('label', { class: 'chk' }, pub, 'Show in Rooms')),
+        h('div', { class: 'row', style: 'margin-top:8px' }, code, h('button', { onclick: () => join(code.value, teams[t1.value], status) }, 'Join with code')),
+        status),
+      h('section', { class: 'ar-card ar-wide' }, h('h2', null, 'Rooms'), rooms)));
+    // live lobby (only once signed in)
+    if (unwatchLobby) { unwatchLobby(); unwatchLobby = null; }
+    NET.signIn().then(() => {
+      if (!root.contains(rooms)) return;
+      unwatchLobby = NET.watch('lobby', data => {
+        rooms.innerHTML = '';
+        const list = Object.entries(data || {}).filter(([c, r]) => r && r.status === 'waiting' && Date.now() - r.created < 30 * 60000 && r.host !== NET.uid).sort((a, b) => b[1].created - a[1].created);
+        if (!list.length) { rooms.append(h('p', { class: 'dim' }, 'No open rooms right now. Create one, or use Find a battle.')); return; }
+        for (const [c, r] of list) rooms.append(h('div', { class: 'ar-room' }, h('b', null, r.hostName), h('span', { class: 'dim' }, `${GAMES[r.format] || "Red"} · ${Date.now() - r.created < 60000 ? "just now" : Math.round((Date.now() - r.created) / 60000) + " min ago"}`), h('span', { class: 'mono' }, c), h('button', { class: 'primary', onclick: () => join(c, teams[t1.value], status) }, 'Join')));
+      });
+    }).catch(e => { rooms.innerHTML = ''; rooms.append(h('p', { class: 'dim' }, `Can't reach the online server right now (${e.message}). Check your internet connection. Offline battles still work.`)); });
+  }
+  function pickRom() {
+    const inp = h('input', { type: 'file', accept: '.gb,.gbc,.sgb' });
+    inp.onchange = async () => { const f = inp.files[0]; if (!f) return; const b = new Uint8Array(await f.arrayBuffer()); const v = addRom(b); if (!v) { toast('That ROM isn\'t Pokémon Red, Blue or Yellow (US).'); return; } toast(`Pokémon ${GAMES[v]} loaded for the Arena.`); home(); };
+    inp.click();
+  }
+  function packTeam(t) { return { g: tv(t), mons: t.mons.map(m => ({ s: m.species, l: m.level, m: m.moves || null, d: m.dvs == null ? 0xffff : m.dvs, n: m.nick || '' })) }; }
+  const unpackTeam = p => { const arr = Array.isArray(p) ? p : (p && p.mons) || []; return { name: 'Opponent', game: (p && p.g) || 'red', mons: arr.map(x => ({ species: x.s, level: x.l, moves: x.m, dvs: x.d, nick: x.n })) }; };
+
+  async function join(code, team, status) {
+    if (!code) return; status.textContent = 'Joining…'; code = code.trim().toUpperCase();
+    try {
+      const pre = await NET.get(`rooms/${code}`);
+      if (!pre) throw new Error(`No room with the code ${code}.`);
+      for (const v of new Set([unpackTeam(pre.hostTeam).game, tv(team)])) if (!roms[v]) throw new Error(`This battle needs Pokémon ${GAMES[v]}. Load your ${GAMES[v]} ROM under Your games first.`); const c = await NET.joinRoom(code, { name: myName, team: packTeam(team) }); const room = await NET.get(`rooms/${c}`); startOnline({ code: c, role: 'guest', room }); }
+    catch (e) { status.textContent = e.message; }
+  }
+  function find(team, status) {
+    if (stopFind) { stopFind(); stopFind = null; status.textContent = 'Stopped searching.'; return; }
+    status.textContent = `Looking for another ${GAMES[tv(team)]} team… (click Find a battle again to stop)`;
+    stopFind = NET.findMatch({ name: myName, team: packTeam(team), format: tv(team) }, async r => {
+      stopFind = null;
+      if (r.error) { status.textContent = r.error; return; }
+      if (r.role === 'host') hostWait(r.code, team, true);
+      else { const room = await NET.get(`rooms/${r.code}`); startOnline({ code: r.code, role: 'guest', room }); }
+    });
+  }
+  function hostWait(code, team, fromQueue) {
+    if (unwatchLobby) { unwatchLobby(); unwatchLobby = null; }
+    root.innerHTML = '';
+    const msg = h('p', { class: 'dim' }, fromQueue ? 'Opponent found, waiting for them to connect…' : 'Waiting for someone to join…');
+    root.append(topbar('Your room', () => { NET.closeRoom(code); stop(); home(); }), h('div', { class: 'ar-card', style: 'max-width:520px;margin:30px auto;text-align:center' },
+      h('p', null, 'Room code'), h('div', { class: 'ar-code' }, code), msg, h('p', { class: 'dim' }, 'Share the code with a friend, or wait for someone to join from the Rooms list.')));
+    const stop = NET.watch(`rooms/${code}`, room => {
+      if (room && room.guest) {
+        stop(); NET.setLobbyStatus(code, 'playing');
+        const need = unpackTeam(room.guestTeam).game;
+        if (!roms[need]) { NET.finish(code, { forfeit: true, by: 'host', reason: 'rom' }); msg.textContent = `${room.guestName} joined with a ${GAMES[need]} team, but your ${GAMES[need]} ROM isn't loaded. Load it under Your games and make a new room.`; return; }
+        startOnline({ code, role: 'host', room });
+      }
+    });
+  }
+
+  // ---------- team builder ----------
+  function teamList() {
+    root.innerHTML = '';
+    root.append(topbar('Team builder', home), h('div', { class: 'ar-grid' },
+      ...teams.map((t, i) => h('section', { class: 'ar-card' }, h('h2', null, t.name),
+        h('p', { class: 'dim' }, t.mons.map(m => info(tv(t)).speciesName(m.species)).join(', ') || 'Empty'),
+        h('div', { class: 'row' }, h('button', { class: 'primary', onclick: () => teamEdit(i) }, 'Edit'),
+          h('button', { onclick: () => { teams.splice(i + 1, 0, JSON.parse(JSON.stringify(Object.assign({}, t, { name: t.name + ' copy' })))); LS.set('glitchlab.teams', teams); teamList(); } }, 'Copy'),
+          h('button', { class: 'ghost', onclick: () => { if (teams.length > 1 && confirm(`Delete ${t.name}?`)) { teams.splice(i, 1); LS.set('glitchlab.teams', teams); teamList(); } } }, 'Delete')))),
+      h('section', { class: 'ar-card' }, h('h2', null, 'New team'), h('button', { class: 'primary', onclick: () => { teams.push({ name: 'New team', mons: [{ species: 0x54, level: 50 }] }); LS.set('glitchlab.teams', teams); teamEdit(teams.length - 1); } }, 'Create team'))));
+  }
+  function speciesOpts(v) { const I = info(v), o = []; for (let i = 0; i < 256; i++) o.push(h('option', { value: i }, `${hx(i)}  ${I.speciesName(i)}`)); return o; }
+  function moveOpts(v) { const I = info(v), o = [h('option', { value: '' }, '(default moves)')]; for (let i = 0; i < 256; i++) o.push(h('option', { value: i }, `${hx(i)}  ${I.moveName(i)}`)); return o; }
+  function teamEdit(ti) {
+    const t = teams[ti]; root.innerHTML = '';
+    const save = () => { LS.set('glitchlab.teams', teams); };
+    const nm = h('input', { type: 'text', value: t.name, oninput: e => { t.name = e.target.value || 'Team'; save(); } });
+    const gsel = h('select', { 'aria-label': 'Game', onchange: e => { t.game = e.target.value; save(); draw(); } }, Object.entries(GAMES).map(([v, n]) => h('option', { value: v, disabled: !roms[v] }, roms[v] ? n : n + ' (load its ROM first)'))); gsel.value = tv(t);
+    const grid = h('div', { class: 'ar-grid' });
+    const draw = () => {
+      grid.innerHTML = ''; const I = info(tv(t)), v = tv(t);
+      t.mons.forEach((m, k) => {
+        const hd = I.header(m.species);
+        const sp = h('select', { onchange: e => { m.species = +e.target.value; m.moves = null; save(); draw(); } }, speciesOpts(v)); sp.value = m.species;
+        const lv = h('input', { type: 'number', min: 1, max: 255, value: m.level, onchange: e => { m.level = Math.max(1, Math.min(255, +e.target.value || 50)); save(); } });
+        const nick = h('input', { type: 'text', maxlength: 10, value: m.nick || '', placeholder: I.speciesName(m.species).slice(0, 10), onchange: e => { m.nick = e.target.value.toUpperCase().slice(0, 10); save(); } });
+        const base = hd.moves;
+        const mvs = [0, 1, 2, 3].map(j => { const s = h('select', { onchange: e => { m.moves = m.moves || base.slice(); m.moves[j] = e.target.value === '' ? base[j] : +e.target.value; save(); } }, moveOpts(v)); s.value = m.moves ? m.moves[j] : ''; return s; });
+        grid.append(h('section', { class: 'ar-card' },
+          h('div', { class: 'row', style: 'justify-content:space-between' }, h('b', null, `${k + 1}. ${I.speciesName(m.species)}`), h('span', { class: 'dim mono' }, `${TYPES[hd.type1] || 'Type $' + hx(hd.type1)}${hd.type2 !== hd.type1 ? ' / ' + (TYPES[hd.type2] || 'Type $' + hx(hd.type2)) : ''}`)),
+          h('label', { class: 'field' }, 'Species', sp),
+          h('div', { class: 'row' }, h('label', { class: 'field' }, 'Level', lv), h('label', { class: 'field', style: 'flex:1' }, 'Nickname', nick)),
+          h('div', { class: 'field' }, 'Moves', h('div', { class: 'ar-moves' }, mvs)),
+          h('p', { class: 'dim mono', style: 'margin:6px 0' }, `HP ${hd.hp}  Atk ${hd.atk}  Def ${hd.def}  Spd ${hd.spd}  Spc ${hd.spc}`),
+          h('button', { class: 'ghost', onclick: () => { t.mons.splice(k, 1); save(); draw(); } }, 'Remove')));
+      });
+      if (t.mons.length < 6) grid.append(h('section', { class: 'ar-card' }, h('button', { class: 'primary', onclick: () => { t.mons.push({ species: 0xc1, level: 50 }); save(); draw(); } }, 'Add Pokémon')));
+    };
+    root.append(topbar('Edit team', teamList), h('div', { class: 'row', style: 'padding:0 16px 10px' }, h('label', { class: 'field' }, 'Team name', nm), h('label', { class: 'field' }, 'Game', gsel), h('p', { class: 'dim', style: 'margin:16px 0 0' }, 'Any of the 256 IDs, any move including glitch moves, levels up to 255. Names and data come from the game you pick: the same ID is a different glitch Pokémon in Red and Yellow. The Glitch Lab fixes stay on during battles.')), grid);
+    draw();
+  }
+
+  // ---------- match engine ----------
+  function getBase(v) {
+    if (baseStates[v]) return baseStates[v];
+    const gb = new GBCore(roms[v], { sgb: true }); const g = new PKR.Game(gb); const m = new MODS.Mods(gb, g);
+    if (!ARENA.bootToOverworld(gb, m)) throw new Error('Could not boot the game to the overworld.');
+    baseStates[v] = gb.saveState(); return baseStates[v];
+  }
+  function makeCore(team, name, master) {
+    const v = tv(team); if (!roms[v]) throw new Error(`This battle uses Pokémon ${GAMES[v]}. Load your ${GAMES[v]} ROM in the Arena first (Your games).`);
+    const gb = new GBCore(roms[v], { sgb: true }); gb.loadState(getBase(v));
+    const g = new PKR.Game(gb); const m = new MODS.Mods(gb, g);
+    g.w(g.RAM.partyCount, 0); g.w(g.RAM.partySpecies, 0xff);
+    team.mons.slice(0, 6).forEach((x, i) => g.setPartyMon(i, x.species & 255, Math.max(1, Math.min(255, x.level || 50)), { moves: x.moves && x.moves.some(v => v) ? x.moves : undefined, dvs: x.dvs == null ? 0xffff : x.dvs, nick: x.nick || null }));
+    PKR.encode((name || 'RED').toUpperCase().slice(0, 7), 11).forEach((v, i) => gb.wbRaw(g.RAM.playerName + i, v));
+    ARENA.startLinkBattle(gb, master, g);
+    return { gb, game: g, mods: m };
+  }
+  function endMatch() { if (match) { match.stop = true; if (match.unwatch) match.unwatch(); match = null; } }
+
+  function startLocal({ mode, teamA, teamB, level }) {
+    runMatch({ mode, teamA, teamB, nameA: myName, nameB: mode === 'bot' ? 'BOT' : 'PLAYER2', local: [0], level });
+  }
+  function startOnline({ code, role, room }) {
+    if (unwatchLobby) { unwatchLobby(); unwatchLobby = null; }
+    runMatch({ mode: 'online', code, role, teamA: unpackTeam(room.hostTeam), teamB: unpackTeam(room.guestTeam), nameA: room.hostName, nameB: room.guestName, local: [role === 'host' ? 0 : 1] });
+  }
+
+  function runMatch(opt) {
+    endMatch(); try { window.GlitchLab && window.GlitchLab.audio && window.GlitchLab.audio.start(); } catch (e) { }
+    root.innerHTML = ''; root.append(topbar('Battle', () => { if (confirm('Leave this battle?')) { endMatch(); home(); } }), h('p', { class: 'dim', style: 'padding:20px' }, 'Starting the battle…'));
+    setTimeout(() => {
+      let A, B;
+      try { A = makeCore(opt.teamA, opt.nameA, true); B = makeCore(opt.teamB, opt.nameB, false); }
+      catch (e) { root.append(h('p', { style: 'padding:0 20px' }, e.message)); return; }
+      const pair = new LinkPair(A.gb, B.gb);
+      const sides = [new ARENA.Side(A.gb, A.game, opt.nameA), new ARENA.Side(B.gb, B.game, opt.nameB)];
+      const me = opt.mode === 'hotseat' ? null : opt.local[0];
+      const view = opt.mode === 'hotseat' ? 0 : me;
+      match = { opt, pair, sides, cores: [A, B], view, stop: false, asks: [0, 0], pending: [null, null], remote: {}, speed: 1, done: false, recent: [], started: false };
+      const roles = ['host', 'guest'];
+      sides.forEach((s, i) => {
+        s.onNeed = (kind) => {
+          const idx = match.asks[i]++;
+          const isLocal = opt.mode === 'hotseat' || i === me;
+          if (opt.mode === 'bot' && i === 1) { setTimeout(() => s.choose(ARENA.botChoice(s, opt.level)), 400); return; }
+          if (isLocal) { match.pending[i] = { kind, idx }; drawControls(); return; }
+          match.waitRemote = { side: i, idx }; tryRemote();
+        };
+      });
+      if (opt.mode === 'online') {
+        match.unwatch = NET.watch(`rooms/${opt.code}`, room => { if (!room) return; match.room = room; tryRemote(); if (room.result && room.result.forfeit && room.result.by !== roles[me] && !match.done) finishMatch('The other player left the battle.'); });
+      }
+      buildBattleScreen();
+      loopMatch();
+    }, 30);
+  }
+  function tryRemote() {
+    const m = match; if (!m || !m.waitRemote || !m.room) return;
+    const { side, idx } = m.waitRemote, role = side === 0 ? 'host' : 'guest';
+    const c = m.room.choices && m.room.choices[role] && m.room.choices[role][idx];
+    if (c) { m.sides[side].choose({ kind: c.kind, slot: c.slot }); m.waitRemote = null; drawControls(); }
+  }
+  function submit(i, choice) {
+    const m = match; const p = m.pending[i]; if (!p) return;
+    m.pending[i] = null; m.sides[i].choose(choice);
+    if (m.opt.mode === 'online') NET.choose(m.opt.code, i === 0 ? 'host' : 'guest', p.idx, choice).catch(e => toast('Could not send your move: ' + e.message));
+    drawControls();
+  }
+
+  // ---------- battle screen ----------
+  let cv, ctx, img, logEl, ctlEl, foeEl, meEl;
+  function buildBattleScreen() {
+    const m = match; root.innerHTML = '';
+    cv = h('canvas', { width: 160, height: 144, class: 'ar-screen', 'aria-label': 'Game Boy screen' }); ctx = cv.getContext('2d'); img = ctx.createImageData(160, 144);
+    logEl = h('div', { class: 'ar-log', 'aria-live': 'polite' }); ctlEl = h('div', { class: 'ar-ctl' }); foeEl = h('div', { class: 'ar-mon' }); meEl = h('div', { class: 'ar-mon' });
+    const spd = h('button', { onclick: () => { m.speed = m.speed === 1 ? 2 : m.speed === 2 ? 4 : 1; spd.textContent = `Speed ${m.speed}×`; } }, 'Speed 1×');
+    const forfeit = h('button', { class: 'ghost', onclick: () => { if (!confirm('Forfeit this battle?')) return; if (m.opt.mode === 'online') NET.finish(m.opt.code, { forfeit: true, by: m.view === 0 ? 'host' : 'guest' }); finishMatch('You forfeited.'); } }, 'Forfeit');
+    root.append(topbar(`${m.opt.nameA} vs ${m.opt.nameB}`, () => { if (m.done || confirm('Leave this battle?')) { endMatch(); home(); } }),
+      h('div', { class: 'ar-battle' },
+        h('div', { class: 'ar-left' }, foeEl, cv, meEl, h('div', { class: 'row' }, spd, forfeit)),
+        h('div', { class: 'ar-right' }, ctlEl, h('h3', null, 'Battle log'), logEl)));
+    m.sides.forEach((s, i) => { s.onLog = line => {
+      if (i !== m.view) return;
+      if (!m.started) { if (/wants to fight/.test(line)) m.started = true; else return; }
+      if (/^[- ]+$/.test(line) || / -$/.test(line) || m.recent.some(r => r.endsWith(line))) return;
+      { const sv = s.view(), toks = new Set(sv.me.moves.filter(Boolean).flatMap(mv => m.cores[i].game.moveName(mv).split(' '))); if (line.split(' ').every(t => t === '-' || toks.has(t))) return; } // the move list box
+      // the text box scrolls a line at a time, so a message can arrive in two overlapping pieces: join them
+      const last = logEl.lastElementChild, prev = last ? last.textContent : '';
+      let k = Math.min(prev.length, line.length); while (k >= 6 && !prev.endsWith(line.slice(0, k))) k--;
+      if (k >= 6) { const merged = prev + line.slice(k); last.textContent = merged; m.recent[m.recent.length - 1] = merged; return; }
+      m.recent.push(line); if (m.recent.length > 4) m.recent.shift();
+      { logEl.append(h('div', null, line)); logEl.scrollTop = logEl.scrollHeight; if (/lost to|defeated|draw/i.test(line)) setTimeout(() => finishMatch(line), 1500); } }; });
+    drawControls();
+  }
+  const hpBar = (hp, max) => { const p = max ? Math.max(0, Math.min(1, hp / max)) : 0; return h('div', { class: 'ar-hp' }, h('i', { style: `width:${(p * 100).toFixed(1)}%;background:${p > .5 ? 'var(--ok)' : p > .2 ? 'var(--warn)' : 'var(--bad)'}` })); };
+  function drawInfo() {
+    const m = match; if (!m) return; const v = m.sides[m.view].view(), g = m.cores[m.view].game;
+    const foeName = g.speciesName(v.foe.species), meName = g.speciesName(v.me.species);
+    foeEl.innerHTML = ''; meEl.innerHTML = '';
+    if (v.inBattle) {
+      foeEl.append(h('div', { class: 'row', style: 'justify-content:space-between' }, h('b', null, foeName), h('span', { class: 'mono dim' }, `L${v.foe.level}  ${v.foe.hp}/${v.foe.maxhp}`)), hpBar(v.foe.hp, v.foe.maxhp));
+      meEl.append(h('div', { class: 'row', style: 'justify-content:space-between' }, h('b', null, meName), h('span', { class: 'mono dim' }, `L${v.me.level}  ${v.me.hp}/${v.me.maxhp}`)), hpBar(v.me.hp, v.me.maxhp));
+    }
+  }
+  function drawControls() {
+    const m = match; if (!m || !ctlEl) return; ctlEl.innerHTML = '';
+    const order = m.opt.mode === 'hotseat' ? [0, 1] : [m.view];
+    let shown = false;
+    for (const i of order) {
+      const p = m.pending[i]; if (!p) continue; shown = true;
+      const s = m.sides[i], v = s.view(), g = m.cores[i].game;
+      if (m.opt.mode === 'hotseat') ctlEl.append(h('p', null, h('b', null, `${i === 0 ? m.opt.nameA : m.opt.nameB}, your move.`), i === 1 ? ' (The screen shows Player 1\'s side.)' : ''));
+      if (p.kind === 'turn') {
+        ctlEl.append(h('div', { class: 'ar-movebtns' }, v.me.moves.map((mv, k) => {
+          if (!mv) return null;
+          const pp = v.me.pp[k] & 63;
+          return h('button', { class: 'ar-move', disabled: pp === 0 && mv <= 165, onclick: () => submit(i, { kind: 'move', slot: k }) }, h('b', null, g.moveName(mv)), h('span', { class: 'dim' }, `${pp} PP`));
+        })));
+      } else ctlEl.append(h('p', null, 'Your Pokémon fainted. Choose who comes in next.'));
+      const party = g.party();
+      ctlEl.append(h('div', { class: 'ar-party' }, party.map((pm, k) => h('button', { disabled: pm.hp === 0 || (k === v.active && p.kind === 'turn'), onclick: () => submit(i, { kind: 'switch', slot: k }) },
+        h('b', null, g.speciesName(pm.species)), h('span', { class: 'dim mono' }, `L${pm.level} ${pm.hp}/${pm.maxhp}`)))));
+    }
+    if (!shown) ctlEl.append(h('p', { class: 'dim' }, m.done ? 'Battle over.' : m.waitRemote ? 'Waiting for your opponent to choose…' : 'Battle in progress…'));
+  }
+  function finishMatch(text) {
+    const m = match; if (!m || m.done) return; m.done = true;
+    if (m.opt.mode === 'online' && m.view === 0) NET.finish(m.opt.code, { text });
+    ctlEl.innerHTML = ''; ctlEl.append(h('p', null, h('b', null, text)), h('div', { class: 'row' }, h('button', { class: 'primary', onclick: () => { endMatch(); home(); } }, 'Back to the Arena')));
+  }
+  const c555 = c => [((c & 31) << 3) | ((c & 31) >> 2), (((c >> 5) & 31) << 3) | (((c >> 5) & 31) >> 2), (((c >> 10) & 31) << 3) | (((c >> 10) & 31) >> 2)];
+  function drawScreen(gb) {
+    const s = gb.sgb, d = img.data, fr = gb.frame; if (s.mask === 1) return;
+    const pals = s.pal.map(p => p.map(c555));
+    for (let y = 0; y < 144; y++) { const ar = (y >> 3) * 20; for (let x = 0; x < 160; x++) { const i = y * 160 + x, o = i * 4; const col = s.mask === 2 ? [0, 0, 0] : s.mask === 3 ? pals[0][0] : pals[s.attr[ar + (x >> 3)]][fr[i]]; d[o] = col[0]; d[o + 1] = col[1]; d[o + 2] = col[2]; d[o + 3] = 255; } }
+    ctx.putImageData(img, 0, 0);
+  }
+  function toast(t) { window.GlitchLab && window.GlitchLab.toast ? window.GlitchLab.toast(t) : console.log(t); }
+  let lastT = 0, acc = 0, infoTick = 0;
+  function loopMatch() {
+    const m = match; if (!m || m.stop) return;
+    requestAnimationFrame(t => {
+      if (!match || match !== m || m.stop) return;
+      const dt = Math.min(0.1, (t - lastT) / 1000 || 0); lastT = t; acc += dt * 59.73 * (m.started ? m.speed : 8);
+      let n = 0;
+      while (acc >= 1 && n < 16) {
+        m.sides[0].tick(); m.sides[1].tick(); m.pair.runFrame();
+        m.cores[0].mods.perFrame(); m.cores[1].mods.perFrame();
+        acc -= 1; n++;
+      }
+      if (n) {
+        drawScreen(m.cores[m.view].gb);
+        const au = window.GlitchLab && window.GlitchLab.audio, va = m.cores[m.view].gb.apu;
+        if (au && m.started && m.speed === 1 && !m.done) { if (au.rate && va.sampleRate !== au.rate) va.sampleRate = au.rate; va.mute = au.mute; au.push(va); }
+        m.cores[0].gb.apu.bufLen = 0; m.cores[1].gb.apu.bufLen = 0; if (++infoTick % 6 === 0) drawInfo();
+      }
+      if (m.cores.some(c => c.mods.freeze.tripped) && !m.done) finishMatch('The game froze during this battle (the freeze catcher stopped it). Try again with the fixes on.');
+      loopMatch();
+    });
+  }
+
+  window.GlitchArena = { open, close, _debug: () => match && { states: match.sides.map(s => s.state()), need: match.sides.map(s => s.need), choice: match.sides.map(s => s.choice), sub: match.sides.map(s => s.submitted), pending: match.pending, wait: match.waitRemote, pcs: match.cores.map(c => c.gb.romBank.toString(16) + ':' + c.gb.pc.toString(16)), frames: match.cores.map(c => c.gb.frameCount), lines: match.sides.map(s => s.lastLines) } };
+})();
+</script>
 <script>// ===== Glitch Lab app: rendering, audio, input, storage, rewind, mod menu =====
 "use strict";
 (function () {
@@ -1664,6 +2427,12 @@ if (typeof module !== 'undefined') module.exports = MODS;
       for (let i = 0; i < len; i++) { this.ring[this.w] = b[i]; this.w = (this.w + 1) % n; }
     },
     setVol(v) { S.volume = v; if (this.gain) this.gain.gain.value = v; },
+    pushFrom(apu) { // used by the Battle Arena for the core on screen
+      const b = apu.buf, len = apu.bufLen; apu.bufLen = 0; if (!this.ctx) return;
+      const n = this.ring.length; let fill = (this.w - this.r + n) % n;
+      if (fill > this.ctx.sampleRate * 0.25 * 2) { this.r = (this.w - Math.floor(this.ctx.sampleRate * 0.08) * 2 + n) % n; }
+      for (let i = 0; i < len; i++) { this.ring[this.w] = b[i]; this.w = (this.w + 1) % n; }
+    },
   };
 
   // ---------------- rendering ----------------
@@ -1780,6 +2549,7 @@ if (typeof module !== 'undefined') module.exports = MODS;
   let remapTarget = null;
   window.addEventListener('keydown', e => {
     if (remapTarget) { e.preventDefault(); S.keys[remapTarget] = e.code; remapTarget = null; saveSettings(); renderTab(); return; }
+    if ($('#arena').classList.contains('show')) return;
     const tag = (e.target.tagName || '').toLowerCase();
     if (tag === 'input' || tag === 'select' || tag === 'textarea') { if (keyHeld.size) { keyHeld.clear(); syncButtons(); } return; }
     const b = keyToBtn(e.code);
@@ -1866,7 +2636,7 @@ if (typeof module !== 'undefined') module.exports = MODS;
     gb = new GBCore(bytes, { sgb: true });
     const sram = await DB.get('sram:' + romKey);
     if (sram && sram.length === gb.sram.length) gb.sram.set(sram);
-    isPokeRed = /POKEMON (RED|BLUE)/.test(title);
+    isPokeRed = /POKEMON (RED|BLUE|YELLOW)/.test(title);
     if (isPokeRed) {
       game = new PKR.Game(gb);
       if (!game.ok) isPokeRed = false;
@@ -1881,7 +2651,7 @@ if (typeof module !== 'undefined') module.exports = MODS;
     gb.apu.mute = S.mute;
     if (S.rememberRom && !fromStore) DB.set('rom', bytes);
     $('#start').remove();
-    $('#romName').textContent = title + (isPokeRed ? '' : ' (mod menu needs Pokémon Red/Blue)');
+    $('#romName').textContent = title + (isPokeRed ? '' : ' (mod menu needs Pokémon Red, Blue or Yellow)');
     addLog({ t: Date.now(), kind: 'info', msg: `Loaded ${title}. ${isPokeRed ? 'Mod menu ready.' : 'Running as a plain emulator.'}` });
     if (/BLUE/.test(title)) addLog({ t: Date.now(), kind: 'warn', msg: 'Pokémon Blue uses the same layout as Red, but these fixes were tested on Red.' });
     setupTouch(); renderTabs(); updateBar();
@@ -1927,7 +2697,7 @@ if (typeof module !== 'undefined') module.exports = MODS;
   // ---------------- species / move pickers ----------------
   function speciesOptions(onlyGlitch) {
     const out = [];
-    for (let i = 0; i < 256; i++) { if (onlyGlitch && !game.isGlitch(i)) continue; out.push({ v: i, label: `${hx(i)}  ${game.speciesName(i)}${PKR.YELLOW_NAMES[i] ? `  (Yellow: ${PKR.YELLOW_NAMES[i]})` : ''}` }); }
+    for (let i = 0; i < 256; i++) { if (onlyGlitch && !game.isGlitch(i)) continue; out.push({ v: i, label: `${hx(i)}  ${game.speciesName(i)}${altName(i) ? `  (${game.yellow ? 'Red' : 'Yellow'}: ${altName(i)})` : ''}` }); }
     return out;
   }
   function moveOptions() { const out = []; for (let i = 0; i < 256; i++) out.push({ v: i, label: `${hx(i)}  ${game.moveName(i)}` }); return out; }
@@ -2000,11 +2770,11 @@ if (typeof module !== 'undefined') module.exports = MODS;
         h('button', { class: 'primary', onclick: () => {
           const dvs = (dvIn[0].value << 12) | (dvIn[1].value << 8) | (dvIn[2].value << 4) | (dvIn[3].value & 15);
           const opts = { moves, dvs, nick: nick.value.trim() && nick.value.trim() !== m.nick ? nick.value.trim() : (sp === m.species ? m.nick : null) };
-          if (where === 'party') { game.setPartyMon(i, sp, +lvl.value, opts); game.w(PKR.RAM.partyMons + i * 44 + 4, +st.value); }
+          if (where === 'party') { game.setPartyMon(i, sp, +lvl.value, opts); game.w(game.RAM.partyMons + i * 44 + 4, +st.value); }
           else { game.removeBoxMon(i); game.addBoxMon(sp, +lvl.value, opts); }
           toast('Applied'); renderTab();
         } }, 'Apply changes'),
-        where === 'party' ? h('button', { onclick: () => { const b = PKR.RAM.partyMons + i * 44; game.w(b + 1, game.r(b + 34)); game.w(b + 2, game.r(b + 35)); game.w(b + 4, 0); for (let k = 0; k < 4; k++) { const mv = game.r(b + 8 + k); if (mv) game.w(b + 29 + k, game.movePP(mv) & 63); } toast('Healed'); renderTab(); } }, 'Heal') : null,
+        where === 'party' ? h('button', { onclick: () => { const b = game.RAM.partyMons + i * 44; game.w(b + 1, game.r(b + 34)); game.w(b + 2, game.r(b + 35)); game.w(b + 4, 0); for (let k = 0; k < 4; k++) { const mv = game.r(b + 8 + k); if (mv) game.w(b + 29 + k, game.movePP(mv) & 63); } toast('Healed'); renderTab(); } }, 'Heal') : null,
         h('button', { class: 'ghost', onclick: () => { if (where === 'party') game.removePartyMon(i); else game.removeBoxMon(i); renderTab(); } }, 'Remove')));
     return box;
   }
@@ -2013,7 +2783,7 @@ if (typeof module !== 'undefined') module.exports = MODS;
     return h('div', { class: 'mon' }, h('h2', null, where === 'party' ? 'Add to party' : 'Add to this box'),
       h('div', { class: 'grid2' }, field('Species', picker(speciesOptions(), sp, v => { sp = v; })), field('Level', lvl)),
       h('div', { class: 'row', style: 'margin-top:8px' }, h('button', { class: 'primary', onclick: () => {
-        if (where === 'party') { if (game.r(PKR.RAM.partyCount) >= 6) { toast('Party is full'); return; } game.setPartyMon(game.r(PKR.RAM.partyCount), sp, +lvl.value); }
+        if (where === 'party') { if (game.r(game.RAM.partyCount) >= 6) { toast('Party is full'); return; } game.setPartyMon(game.r(game.RAM.partyCount), sp, +lvl.value); }
         else if (game.addBoxMon(sp, +lvl.value) < 0) { toast('Box is full'); return; }
         toast(`Added ${game.speciesName(sp)}`); renderTab();
       } }, where === 'party' ? 'Add to party' : 'Add to box')));
@@ -2052,8 +2822,8 @@ if (typeof module !== 'undefined') module.exports = MODS;
       game.setBag(b); toast(`${n} ×99`); renderTab(); } }, n))));
     const money = num(game.getMoney(), 0, 999999, { style: 'width:110px' });
     p.append(h('h3', null, 'Money'), h('div', { class: 'row' }, money, h('button', { onclick: () => { game.setMoney(+money.value); toast('Money set'); } }, 'Set money')));
-    const badges = game.r(PKR.RAM.badges);
-    p.append(h('h3', null, 'Badges'), h('div', { class: 'row' }, BADGES.map((b, i) => h('label', { class: 'chk' }, h('input', { type: 'checkbox', checked: !!(badges & (1 << i)), onchange: e => { const v = game.r(PKR.RAM.badges); game.w(PKR.RAM.badges, e.target.checked ? v | (1 << i) : v & ~(1 << i)); } }), b))));
+    const badges = game.r(game.RAM.badges);
+    p.append(h('h3', null, 'Badges'), h('div', { class: 'row' }, BADGES.map((b, i) => h('label', { class: 'chk' }, h('input', { type: 'checkbox', checked: !!(badges & (1 << i)), onchange: e => { const v = game.r(game.RAM.badges); game.w(game.RAM.badges, e.target.checked ? v | (1 << i) : v & ~(1 << i)); } }), b))));
     p.append(h('p', { class: 'dim', style: 'margin-top:10px' }, 'Item IDs above $53 are glitch items or TMs/HMs ($C4–$FF). Glitch items act unpredictably when used.'));
   }
   // ----- Spawn -----
@@ -2063,7 +2833,7 @@ if (typeof module !== 'undefined') module.exports = MODS;
     p.append(h('h2', null, 'Wild battle'),
       h('p', { class: 'dim' }, 'Starts as soon as you are walking around (not in a menu or text). Any of the 256 IDs works, including IDs 200 and up, which the game would normally turn into a glitch Trainer.'),
       h('div', { class: 'grid2' }, field('Species', picker(speciesOptions(), sp, v => { sp = v; })), field('Level', lvl)),
-      h('div', { class: 'row', style: 'margin-top:8px' }, h('button', { class: 'primary', onclick: () => { if (game.r(PKR.RAM.partyCount) === 0) return toast('Give yourself a Pokémon first (Party tab)'); mods.spawnWild(sp, +lvl.value); recent.unshift([sp, +lvl.value]); recent.length = Math.min(recent.length, 8); toast('Battle queued'); renderTab(); } }, 'Start wild battle')));
+      h('div', { class: 'row', style: 'margin-top:8px' }, h('button', { class: 'primary', onclick: () => { if (game.r(game.RAM.partyCount) === 0) return toast('Give yourself a Pokémon first (Party tab)'); mods.spawnWild(sp, +lvl.value); recent.unshift([sp, +lvl.value]); recent.length = Math.min(recent.length, 8); toast('Battle queued'); renderTab(); } }, 'Start wild battle')));
     if (recent.length) p.append(h('h3', null, 'Recent'), h('div', { class: 'row' }, recent.map(([s, l]) => h('button', { onclick: () => mods.spawnWild(s, l) }, `${game.speciesName(s)} L${l}`))));
     let cls = 0; const roster = num(1, 0, 255);
     const clsSel = h('select', { onchange: e => { cls = +e.target.value; } }, Array.from({ length: 56 }, (_, i) => h('option', { value: i + 1 }, i < 47 ? `${i + 1}  ${game.trainers[i]}` : `${i + 1}  Glitch Trainer`)));
@@ -2071,27 +2841,30 @@ if (typeof module !== 'undefined') module.exports = MODS;
     p.append(h('h2', { style: 'margin-top:18px' }, 'Trainer battle'),
       h('p', { class: 'dim' }, 'Pick a Trainer class and roster number. Classes past 47 and rosters past a class\'s real teams are glitch Trainers.'),
       h('div', { class: 'grid2' }, field('Class', clsSel), field('Roster', roster)),
-      h('div', { class: 'row', style: 'margin-top:8px' }, h('button', { class: 'primary', onclick: () => { if (game.r(PKR.RAM.partyCount) === 0) return toast('Give yourself a Pokémon first'); mods.spawnTrainer(+clsSel.value, +roster.value); toast('Trainer battle queued'); } }, 'Start trainer battle')));
+      h('div', { class: 'row', style: 'margin-top:8px' }, h('button', { class: 'primary', onclick: () => { if (game.r(game.RAM.partyCount) === 0) return toast('Give yourself a Pokémon first'); mods.spawnTrainer(+clsSel.value, +roster.value); toast('Trainer battle queued'); } }, 'Start trainer battle')));
   }
   // ----- Glitch Dex -----
   let dexFilter = 'picks', dexSel = 0xc1, dexQuery = '';
+  const GI = () => (game && game.yellow ? PKR.YGLITCH_INFO : PKR.GLITCH_INFO);
+  const TT = () => (game && game.yellow ? (typeof YTEST !== 'undefined' ? YTEST : {}) : TEST);
+  const altName = i => (game && game.yellow ? PKR.GLITCH_NAMES[i] : PKR.YELLOW_NAMES[i]);
   function dexStatus(i) {
-    const info = PKR.GLITCH_INFO[i], r = TEST[hx(i).toLowerCase()];
+    const info = GI()[i], r = TT()[hx(i).toLowerCase()];
     if (info && info.fixes && info.fixes.length) return 'fixed';
     if (r) return 'safe';
     return '';
   }
   function tabDex(p) {
     const filters = [['picks', 'Your list'], ['fix', 'Needs a fix'], ['glitch', 'All glitch IDs'], ['all', 'All 256']];
-    const q = h('input', { type: 'text', value: dexQuery, placeholder: 'Search, including Yellow names', 'aria-label': 'Search glitch Pokémon', style: 'flex:1;min-width:150px' });
+    const q = h('input', { type: 'text', value: dexQuery, placeholder: game.yellow ? 'Search, including Red names' : 'Search, including Yellow names', 'aria-label': 'Search glitch Pokémon', style: 'flex:1;min-width:150px' });
     q.addEventListener('keydown', e => { if (e.key === 'Enter') { dexQuery = q.value.trim(); dexFilter = dexQuery ? 'search' : 'picks'; renderTab(); } });
     p.append(h('div', { id: 'dexFilters' }, filters.map(([k, n]) => h('button', { 'aria-pressed': String(dexFilter === k), onclick: () => { dexFilter = k; dexQuery = ''; renderTab(); } }, n)), q));
     p.append(h('div', { class: 'legend' }, h('span', null, h('i', { style: 'border-color:var(--ok)' }), 'Fatal bug fixed'), h('span', null, h('i', { style: 'border-color:#6b8cff99' }), 'Tested safe'), h('span', null, h('i', { style: 'border-color:var(--lav);background:var(--lav);border-radius:50%' }), 'On your list')));
     const grid = h('div', { id: 'dexGrid', role: 'list' });
     for (let i = 0; i < 256; i++) {
-      const info = PKR.GLITCH_INFO[i];
-      if (dexFilter === 'picks' && !(info && info.pick) && !(i === 0x1f || i === 0xb6 || i === 0xb7 || i === 0xb8)) continue;
-      if (dexFilter === 'search' && !(`${hx(i)} ${game.speciesName(i)} ${PKR.YELLOW_NAMES[i] || ''}`.toLowerCase().includes(dexQuery.toLowerCase()))) continue;
+      const info = GI()[i];
+      if (dexFilter === 'picks' && !(info && info.pick) && !(i === 0x1f || (!game.yellow && (i === 0xb6 || i === 0xb7 || i === 0xb8)))) continue;
+      if (dexFilter === 'search' && !(`${hx(i)} ${game.speciesName(i)} ${altName(i) || ''}`.toLowerCase().includes(dexQuery.toLowerCase()))) continue;
       if (dexFilter === 'fix' && !(info && info.fixes && info.fixes.length)) continue;
       if (dexFilter === 'glitch' && !game.isGlitch(i)) continue;
       const cls = ['cell', dexStatus(i), info && info.pick ? 'pick' : '', i === dexSel ? 'sel' : ''].join(' ');
@@ -2100,11 +2873,11 @@ if (typeof module !== 'undefined') module.exports = MODS;
     p.append(grid, dexCard(dexSel));
   }
   function dexCard(i) {
-    const hd = game.header(i), info = PKR.GLITCH_INFO[i] || {}, r = TEST[hx(i).toLowerCase()];
+    const hd = game.header(i), info = GI()[i] || {}, r = TT()[hx(i).toLowerCase()];
     const famIdx = mods.dexToIndex(hd.dex);
     const card = h('div', { class: 'mon', id: 'dexCard' });
     card.append(h('header', null, h('span', { class: 'name', style: 'font-size:16px' }, game.speciesName(i)), h('span', { class: 'mono dim' }, `ID ${hx(i)} (${i})`)));
-    if (PKR.YELLOW_NAMES[i]) card.append(h('p', { class: 'dim', style: 'margin:-2px 0 6px' }, `In Pokémon Yellow this ID is ${PKR.YELLOW_NAMES[i]}. Traded to Red, it becomes ${game.speciesName(i)}.`));
+    if (altName(i)) card.append(h('p', { class: 'dim', style: 'margin:-2px 0 6px' }, game.yellow ? `In Pokémon Red this ID is ${altName(i)}.` : `In Pokémon Yellow this ID is ${altName(i)}. Traded to Red, it becomes ${game.speciesName(i)}.`));
     card.append(h('div', null,
       h('span', { class: 'chip' }, `${typeName(hd.type1)}${hd.type2 !== hd.type1 ? ' / ' + typeName(hd.type2) : ''}`),
       h('span', { class: 'chip' }, `Pokédex #${String(hd.dex).padStart(3, '0')}${famIdx && game.isGlitch(i) ? ' (' + game.species[famIdx] + ' family)' : ''}`),
@@ -2152,17 +2925,17 @@ if (typeof module !== 'undefined') module.exports = MODS;
     } else card.append(h('p', { class: 'dim', style: 'margin-top:6px' }, 'Not in the tested set. The general fixes and the freeze catcher still protect it.'));
     const lvl = num(30, 0, 255);
     card.append(h('div', { class: 'row', style: 'margin-top:10px' }, lvl,
-      h('button', { class: 'primary', onclick: () => { const c = game.r(PKR.RAM.partyCount); if (c >= 6) return toast('Party is full'); game.setPartyMon(c, i, +lvl.value); toast(`${game.speciesName(i)} joined your party`); } }, 'Add to party'),
+      h('button', { class: 'primary', onclick: () => { const c = game.r(game.RAM.partyCount); if (c >= 6) return toast('Party is full'); game.setPartyMon(c, i, +lvl.value); toast(`${game.speciesName(i)} joined your party`); } }, 'Add to party'),
       h('button', { onclick: () => { if (game.addBoxMon(i, +lvl.value) < 0) return toast('Box is full'); toast('Added to box'); } }, 'Add to box'),
-      h('button', { onclick: () => { if (game.r(PKR.RAM.partyCount) === 0) return toast('Give yourself a Pokémon first'); mods.spawnWild(i, +lvl.value); toast('Battle queued'); } }, 'Fight it')));
+      h('button', { onclick: () => { if (game.r(game.RAM.partyCount) === 0) return toast('Give yourself a Pokémon first'); mods.spawnWild(i, +lvl.value); toast('Battle queued'); } }, 'Fight it')));
     return card;
   }
   // ----- World -----
   function tabWorld(p) {
     const town = h('select', null, TOWNS.map((t, i) => h('option', { value: i }, t)));
     p.append(h('h2', null, 'Warp to a town'), h('p', { class: 'dim' }, 'Uses the game\'s own Fly warp, so it lands you outside the Pokémon Center. Works from the overworld or indoors.'),
-      h('div', { class: 'row' }, town, h('button', { class: 'primary', onclick: () => { game.w(PKR.RAM.destMap, +town.value); game.w(PKR.RAM.d732, game.r(PKR.RAM.d732) | 8); toast('Warping…'); } }, 'Warp')),
-      h('div', { class: 'row', style: 'margin-top:8px' }, h('button', { onclick: () => { game.w(PKR.RAM.townVisited, 0xff); game.w(PKR.RAM.townVisited + 1, 0x07); toast('All Fly destinations unlocked'); } }, 'Unlock all Fly destinations')));
+      h('div', { class: 'row' }, town, h('button', { class: 'primary', onclick: () => { game.w(game.RAM.destMap, +town.value); game.w(game.RAM.d732, game.r(game.RAM.d732) | 8); toast('Warping…'); } }, 'Warp')),
+      h('div', { class: 'row', style: 'margin-top:8px' }, h('button', { onclick: () => { game.w(game.RAM.townVisited, 0xff); game.w(game.RAM.townVisited + 1, 0x07); toast('All Fly destinations unlocked'); } }, 'Unlock all Fly destinations')));
     p.append(h('h2', { style: 'margin-top:18px' }, 'Encounters'),
       h('label', { class: 'chk' }, h('input', { type: 'checkbox', checked: mods.cheats.noEncounters, onchange: e => mods.cheats.noEncounters = e.target.checked }), h('span', null, 'No wild encounters in grass and caves')));
     p.append(h('h2', { style: 'margin-top:18px' }, 'Pokédex'), h('div', { class: 'row' },
@@ -2170,7 +2943,7 @@ if (typeof module !== 'undefined') module.exports = MODS;
       h('button', { onclick: () => { for (let d = 1; d <= 151; d++) { game.setDexFlag('seen', d, true); game.setDexFlag('own', d, true); } toast('All 151 owned'); } }, 'Mark all owned'),
       h('button', { class: 'ghost', onclick: () => { for (let d = 1; d <= 151; d++) { game.setDexFlag('seen', d, false); game.setDexFlag('own', d, false); } toast('Pokédex cleared'); } }, 'Clear Pokédex')),
       h('p', { class: 'dim', style: 'margin-top:6px' }, 'Owning a family (like Gengar for h POKé) is also what prevents hybrid Pokédex lockups.'));
-    p.append(h('h2', { style: 'margin-top:18px' }, 'Where you are'), h('p', { class: 'mono' }, `Map ${hx(game.r(PKR.RAM.curMap))}  X ${game.r(PKR.RAM.xCoord)}  Y ${game.r(PKR.RAM.yCoord)}`));
+    p.append(h('h2', { style: 'margin-top:18px' }, 'Where you are'), h('p', { class: 'mono' }, `Map ${hx(game.r(game.RAM.curMap))}  X ${game.r(game.RAM.xCoord)}  Y ${game.r(game.RAM.yCoord)}`));
   }
   // ----- Fixes -----
   function tabFixes(p) {
@@ -2202,7 +2975,7 @@ if (typeof module !== 'undefined') module.exports = MODS;
     const addrIn = h('input', { type: 'text', value: hx(ramAddr, 4), style: 'width:80px', class: 'mono', 'aria-label': 'Address' });
     const go = () => { const v = parseInt(addrIn.value.replace(/^\$|^0x/i, ''), 16); if (!isNaN(v)) { ramAddr = v & 0xfff0; draw(); } };
     addrIn.addEventListener('keydown', e => { if (e.key === 'Enter') go(); });
-    const presets = isPokeRed ? [['Party', 0xd163], ['Bag', 0xd31d], ['Battle (enemy)', 0xcfd8], ['Your battler', 0xd014], ['Audio banks', 0xc0e0], ['Sprite vars', 0xd0a0], ['Pokédex flags', 0xd2f7], ['Map', 0xd350], ['Save RAM', 0xa000]] : [['WRAM', 0xc000], ['HRAM', 0xff80]];
+    const presets = isPokeRed ? [['Party', game.RAM.partyCount], ['Bag', game.RAM.bagCount], ['Battle (enemy)', game.RAM.enemySpecies2], ['Your battler', game.A.battleMon], ['Audio banks', 0xc0e0], ['Sprite vars', game.A.sprW[1][0] - 3], ['Pokédex flags', game.RAM.dexOwned], ['Map', game.yellow ? 0xd34f : 0xd350], ['Save RAM', 0xa000]] : [['WRAM', 0xc000], ['HRAM', 0xff80]];
     const view = h('div', { id: 'ram' });
     p.append(h('div', { class: 'row', style: 'margin-bottom:8px' }, h('button', { onclick: () => { ramAddr = (ramAddr - 0x100) & 0xffff; draw(); } }, '−$100'), addrIn, h('button', { onclick: go }, 'Go'), h('button', { onclick: () => { ramAddr = (ramAddr + 0x100) & 0xffff; draw(); } }, '+$100')),
       h('div', { class: 'row', style: 'margin-bottom:8px' }, presets.map(([n, a]) => h('button', { onclick: () => { ramAddr = a & 0xfff0; addrIn.value = hx(ramAddr, 4); draw(); } }, n))),
@@ -2337,9 +3110,11 @@ if (typeof module !== 'undefined') module.exports = MODS;
     requestAnimationFrame(loop);
   }
   // console access for tinkering: GlitchLab.gb (emulator), GlitchLab.game (RAM helpers), GlitchLab.mods
-  window.GlitchLab = { get gb() { return gb; }, get game() { return game; }, get mods() { return mods; }, render: () => render() };
+  window.GlitchLab = { get gb() { return gb; }, get game() { return game; }, get mods() { return mods; }, render: () => render(), toast: t => toast(t), audio: { start: () => Audio.start(), push: apu => Audio.pushFrom(apu), get rate() { return Audio.ctx ? Audio.ctx.sampleRate : 0; }, get mute() { return S.mute; } }, setPaused: v => { togglePause(!!v); releaseAll(); } };
+  $('#btnArena').onclick = () => { if (!gb) return; if (!isPokeRed) { toast('The Battle Arena needs Pokémon Red or Yellow (US).'); return; } releaseAll(); GlitchArena.open(gb.rom, game.version); };
   window.addEventListener('DOMContentLoaded', main);
 })();
 </script>
+<div id="arena" role="dialog" aria-label="Battle Arena"></div>
 </body>
 </html>
