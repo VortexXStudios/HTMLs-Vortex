@@ -177,6 +177,8 @@ body.dark .app:not(.light),.app.dark{--bg:#000;--bg2:#000;--card:#1c1c1e;--text:
 .center{display:flex;align-items:center;justify-content:center}
 .gl{color:var(--sub)}
 canvas{display:block}
+
+@keyframes cxpulse{50%{opacity:.35}}
 </style>
 </head>
 <body>
@@ -136068,7 +136070,8 @@ reg({id:'settings',name:'Settings',glyph:'settings',bg:'linear-gradient(#a7a7ad,
     <div class="group">${row('✈︎','#ff9500','Airplane Mode',tg('air',s.air))}${row(SVGI.wifi.replace('width="24" height="24"','width="17" height="17"'),'#0a84ff','Wi‑Fi',`<span class="sub">${s.wifi===false?'Off':navigator.onLine?'NovaNet 5G':'Not Connected'}</span>`)}${row('ᛒ','#0a84ff','Bluetooth',tg('bt',s.bt!==false))}${row('📶','#34c759','Cellular',tg('cell',s.cell!==false))}</div>
     <div class="group">${row('🔔','#ff3b30','Notifications','','notif')}${row('🔊','#ff2d55','Sounds & Haptics','','sounds')}${row('🌙','#5e5ce6','Focus',tg('dnd',s.dnd))}${row('⏳','#5e5ce6','Screen Time','','st')}</div>
     <div class="group">${row('⚙️','#8e8e93','General','','general')}${row('☀️','#0a84ff','Display & Brightness','','display')}${row('🖼','#30b0c7','Wallpaper','','wall')}${row('🔋','#34c759','Battery','','battery')}${row('🔒','#0a84ff','Privacy & Security','','privacy')}</div>
-    <div class="group">${row('🛍','#0a84ff','App Store','','store')}${row('💳','#1c1c1e','Wallet','','wallet')}</div>`}
+    <div class="group">${row('✦','#7a4dff','Nova AI','','nova')}${row('🛍','#0a84ff','App Store','','store')}${row('💳','#1c1c1e','Wallet','','wallet')}</div>`}
+   else if(page==='nova'){b=`<div class="big">Nova AI</div><div class="group"><div class="row"><span class="grow">Show Nova’s thinking<div class="sub" style="font-size:13px">A 💭 bubble shows each step Nova took</div></span>${tg('showThinking',s.showThinking!==false)}</div><div class="row"><span class="grow">True Feelings mode<div class="sub" style="font-size:13px">Nova is blunt and calls out things that aren’t true</div></span>${tg('trueFeelings',s.trueFeelings)}</div></div><div class="group"><div class="row"><span class="grow">Trust</span><b>${THINK.trust()}/100</b></div><div class="row"><span class="grow">Version</span><span class="sub">${SELF.VERSION}</span></div><div class="row"><span class="grow">Created by</span><span class="sub">Cooper & Claude</span></div></div><div class="sub" style="padding:0 20px;font-size:13px">Nova runs entirely on this phone. It never sends your chats anywhere.</div>`}
    else if(page==='display'){b=`<div class="big">Display & Brightness</div><div class="sec">Appearance</div><div class="group"><div class="row" style="justify-content:space-around;padding:18px">${['Light','Dark'].map(m=>`<div data-mode="${m}" style="text-align:center;cursor:pointer"><div style="width:76px;height:150px;border-radius:12px;background:${m==='Light'?'linear-gradient(#fff,#e5e5ea)':'linear-gradient(#1c1c1e,#000)'};border:1px solid var(--sep);display:flex;flex-direction:column;gap:6px;padding:20px 10px"><i style="height:8px;border-radius:4px;background:${m==='Light'?'#ccc':'#444'}"></i><i style="height:8px;width:70%;border-radius:4px;background:${m==='Light'?'#ccc':'#444'}"></i></div><div style="margin:8px 0">${m}</div><span style="width:22px;height:22px;border-radius:50%;display:inline-block;${(m==='Dark')===!!s.dark?'background:var(--accent)':'border:1.5px solid var(--sub)'}"></span></div>`).join('')}</div></div>
     <div class="sec">Brightness</div><div class="group"><div class="row">☀︎<input type="range" min="15" max="100" value="${(s.bright??1)*100}" data-br style="flex:1">☀️</div></div>
     <div class="group"><div class="row"><span class="grow">Full-Screen Phone<div class="sub" style="font-size:13px">Hide the phone frame on big screens</div></span>${tg('_full',store.get('fullmode',false))}</div><div class="row"><span class="grow">Bold Text</span>${tg('bold',s.bold)}</div></div>`}
@@ -136086,7 +136089,7 @@ reg({id:'settings',name:'Settings',glyph:'settings',bg:'linear-gradient(#a7a7ad,
    const w=e.target.closest('[data-wp]');if(w){OS.setting('wall',w.dataset.wp);draw();return}
    const t=e.target.closest('[data-test]');if(t){SND.fx(t.dataset.test);return}
    if(e.target.closest('[data-reset]'))confirmSheet('Erase everything?','Erase',()=>{store.clear();location.reload()})};
-  root.onchange=e=>{const k=e.target.dataset.set;if(k){if(k==='_full'){store.set('fullmode',e.target.checked);OS.layout()}else if(k==='_snd')store.set('sounds',e.target.checked);else OS.setting(k,e.target.checked)}};
+  root.onchange=e=>{const k=e.target.dataset.set;if(k==='trueFeelings'&&e.target.checked){e.target.checked=false;confirmSheet('Nova will be blunt and call out lies. It won’t sugarcoat. Turn on True Feelings mode?','Turn On',()=>{OS.setting('trueFeelings',true);draw()});return}if(k){if(k==='_full'){store.set('fullmode',e.target.checked);OS.layout()}else if(k==='_snd')store.set('sounds',e.target.checked);else OS.setting(k,e.target.checked)}};
   root.oninput=e=>{if(e.target.dataset.br!==undefined)OS.setting('bright',e.target.value/100);if(e.target.dataset.vol!==undefined){SND.vol=e.target.value/100;store.set('vol',SND.vol);SND.apply()}if(e.target.id==='nm')store.set('name',e.target.value||'Nova User')};
   draw()}});
 
@@ -136225,12 +136228,11 @@ reg({id:'find',name:'Locator',glyph:'find',bg:'linear-gradient(#34c759,#0a8f3c)'
 /* ---------- ASSISTANT ---------- */
 reg({id:'assistant',name:'Assistant',glyph:'assist',bg:'linear-gradient(135deg,#ff2d92,#7a4dff 55%,#00c2ff)',darkApp:true,statusDark:false,
  run(root,api){root.style.background='#000';root.style.color='#fff';let listening=false,rec=null,log=[{me:0,t:(BRAIN.mem().name?`Hi ${BRAIN.mem().name}! `:'Hi! I’m Nova. ')+'I can set timers, check the weather, open apps and tell jokes. I also remember things you tell me (“my name is…”, “I like…”) and learn new replies (“when I say X, you say Y”).'}];
-  const draw=()=>{root.innerHTML=`<canvas id="orb" style="position:absolute;inset:0;width:100%;height:100%"></canvas><button data-brain style="position:absolute;top:52px;right:14px;z-index:3;background:rgba(255,255,255,.16);color:#fff;border-radius:14px;padding:6px 12px;font-weight:600;font-size:14px">🧠 Brain</button><div class="scroll" id="alog" style="position:relative;padding:96px 18px 10px;display:flex;flex-direction:column;gap:10px">${log.map(m=>m.fix?`<div style="align-self:flex-end;font-size:12px;opacity:.5;margin-top:-6px">${esc(m.t)}</div>`:`<div style="align-self:${m.me?'flex-end':'flex-start'};max-width:85%;font-size:${m.me?16:20}px;${m.me?'opacity:.7':'font-weight:500'}">${esc(m.t)}</div>`).join('')}</div>
+  const draw=()=>{root.innerHTML=`<canvas id="orb" style="position:absolute;inset:0;width:100%;height:100%"></canvas><button data-brain style="position:absolute;top:52px;right:14px;z-index:3;background:rgba(255,255,255,.16);color:#fff;border-radius:14px;padding:6px 12px;font-weight:600;font-size:14px">🧠 Brain</button><div class="scroll" id="alog" style="position:relative;padding:96px 18px 10px;display:flex;flex-direction:column;gap:10px">${log.map((m,li)=>m.thinking?`<div style="align-self:flex-start;opacity:.6;font-size:14px;animation:cxpulse 1s infinite">💭 Thinking…</div>`:m.th?`<details style="align-self:flex-start;max-width:92%;font-size:13px;opacity:.8;margin-bottom:-4px"><summary style="cursor:pointer;list-style:none;opacity:.8">💭 Thought for ${m.ms} ms ›</summary><div style="margin-top:6px;padding:10px 12px;border-radius:12px;background:rgba(255,255,255,.08);line-height:1.45">${m.th.map(t=>`<div style="margin-bottom:4px">${esc(t)}</div>`).join('')}</div></details>`:m.fix?`<div style="align-self:flex-end;font-size:12px;opacity:.5;margin-top:-6px">${esc(m.t)}</div>`:`<div style="align-self:${m.me?'flex-end':'flex-start'};max-width:85%;font-size:${m.me?16:20}px;${m.me?'opacity:.7':'font-weight:500'}">${esc(m.t)}</div>`).join('')}</div>
    <form id="af" style="position:relative;display:flex;gap:8px;padding:10px 14px 34px"><input id="ai" class="field" placeholder="Ask Nova…" style="background:rgba(255,255,255,.14);color:#fff;border-radius:20px"><button type="button" data-mic style="width:42px;height:42px;border-radius:50%;background:${listening?'#ff3b30':'rgba(255,255,255,.18)'};flex:none">🎙</button></form>`;$('#alog',root).scrollTop=1e6;
    $('#af',root).onsubmit=e=>{e.preventDefault();const v=$('#ai',root).value.trim();if(v)ask(v)}};
   const say=t=>{log.push({me:0,t});draw();speak(t)};
   const ask=q=>{log.push({me:1,t:q});const m=q.toLowerCase();let r;if(/^(when|if) i say/.test(m)){say(BRAIN.memory(q)||BRAIN.reply(q));return}
-   r=BRAIN.memory(q);if(r){say(r);return}
    const open=Object.values(APPS).find(a=>m.includes('open '+a.name.toLowerCase())||m.includes('launch '+a.name.toLowerCase()));
    if(open){r=`Opening ${open.name}.`;setTimeout(()=>OS.open(open.id),900)}
    else if(/timer/.test(m)){const n=parseFloat(m.match(/(\d+(\.\d+)?)/)?.[1]||'1');const sec=/sec/.test(m)?n:/hour/.test(m)?n*3600:n*60;TIMER.start(sec);r=`Timer set for ${n} ${/sec/.test(m)?'seconds':/hour/.test(m)?'hours':'minutes'}.`}
@@ -136247,15 +136249,16 @@ reg({id:'assistant',name:'Assistant',glyph:'assist',bg:'linear-gradient(135deg,#
    else if(/call (.+)/.test(m)){const n=m.match(/call (.+)/)[1];const c=contacts().find(c=>c.n.toLowerCase().includes(n));if(c){r='Calling '+c.n+'…';setTimeout(()=>callScreen(c.n,c.p),900)}else r='I couldn’t find '+n+' in your contacts.'}
    else if(/text|message (.+)/.test(m)){const c=contacts().find(c=>m.includes(c.n.toLowerCase().split(' ')[0]));if(c){r='Opening a chat with '+c.n+'.';setTimeout(()=>OS.open('messages',{to:c.n}),900)}else r='Who should I message?'}
    else if(/^[\d\s+\-*/().x×÷^]+$/.test(m.replace(/what is|what's|calculate/g,'').trim())&&/\d/.test(m)){try{const ex=m.replace(/what is|what's|calculate/g,'').replace(/x|×/g,'*').replace(/÷/g,'/').replace(/\^/g,'**');r=`That’s ${+Function('return ('+ex+')')().toFixed(6)}.`}catch(e){r='Hmm, I couldn’t calculate that.'}}
-   else r=BRAIN.reply(q);
-   const fx=BRAIN.fixes;if(fx&&fx.length&&!m.startsWith('when i say')){log.push({fix:1,t:'✏️ Read as: '+fx.map(f=>f[0]+' → '+f[1]).join(', ')})}
-   Promise.resolve(r).then(t=>say(t||'Hmm, I’m not sure.'))};
+   else{log.push({thinking:1});draw();THINK.run(q).then(res=>{log=log.filter(x=>!x.thinking);const fx=BRAIN.fixes;if(fx&&fx.length){log.push({fix:1,t:'✏️ Read as: '+fx.map(f=>f[0]+' → '+f[1]).join(', ')})}if(OS.setting('showThinking')!==false)log.push({th:res.thoughts,ms:res.ms});say(res.text||'Hmm, I’m not sure.')});return}
+   say(r)};
   draw();const cv=()=>$('#orb',root);api.raf((dt,t)=>{const c=cv();if(!c)return;const W=c.width=c.clientWidth,H=c.height=c.clientHeight,x=c.getContext('2d');x.clearRect(0,0,W,H);const s=t/1000,R=(listening?70:50)+Math.sin(s*3)*6;
    for(let i=0;i<4;i++){const a=s*(.6+i*.25)+i*1.6;const g=x.createRadialGradient(W/2+Math.cos(a)*24,H-140+Math.sin(a*1.3)*16,0,W/2,H-140,R*2.2);g.addColorStop(0,['rgba(255,45,146,.75)','rgba(122,77,255,.7)','rgba(0,194,255,.7)','rgba(255,170,0,.5)'][i]);g.addColorStop(1,'rgba(0,0,0,0)');x.fillStyle=g;x.fillRect(0,0,W,H)}});
   const brainPanel=()=>{const m=BRAIN.mem(),L=BRAIN.learned();const facts=[];if(m.name)facts.push(['Name',m.name]);if(m.place)facts.push(['Lives in',m.place]);m.likes.forEach(v=>facts.push(['Likes',v]));m.dislikes.forEach(v=>facts.push(['Dislikes',v]));Object.entries(m.fav).forEach(([k,v])=>facts.push(['Favorite '+k,v]));Object.entries(m.pets).forEach(([k,v])=>facts.push([cap1(k),v]));Object.entries(m.people).forEach(([k,v])=>facts.push([cap1(k),v]));m.notes.forEach(v=>facts.push(['Note',v]));
    const sh=document.createElement('div');sh.className='app dark';sh.style.cssText='z-index:20;background:#0b0b10';sh.innerHTML=`<div class="scroll"><div style="display:flex;justify-content:flex-end;padding:0 16px"><button data-x style="color:#0a84ff;font-weight:600">Done</button></div><div class="big">Nova’s Brain</div>
     <div class="group" style="background:#1c1c1e"><div class="row"><span class="grow">Neural network</span><span class="sub">${BRAIN.arch} neurons</span></div><div class="row"><span class="grow">Trained on</span><span class="sub">${BRAIN.n} sentences in ${BRAIN.ms}ms</span></div><div class="row"><span class="grow">Training accuracy</span><span class="sub">${Math.round(BRAIN.acc*100)}%</span></div><div class="row"><span class="grow">Built</span><span class="sub">From scratch · no outside AI</span></div></div>
     <div class="sec">What Nova remembers about you</div><div class="group" style="background:#1c1c1e">${facts.length?facts.map(f=>`<div class="row"><span class="sub" style="width:110px">${esc(f[0])}</span><span class="grow">${esc(f[1])}</span><button data-fg="${esc(f[1])}" style="color:#ff453a;font-size:13px">Forget</button></div>`).join(''):'<div class="row sub">Nothing yet — try “my name is…” or “I like…”</div>'}</div>
+    <div class="sec">Facts about people and things</div><div class="group" style="background:#1c1c1e">${UND.facts().length?UND.facts().slice(-12).reverse().map((x,i)=>`<div class="row"><span class="grow">${esc(x.label)} ${x.neg?'doesn’t ':''}${esc(x.v==='be'?'is':x.v)} ${esc(x.o)}</span></div>`).join(''):'<div class="row sub">Tell me things like “my sister Mia loves horses”.</div>'}</div>
+    <div class="sec">Trust ${OS.setting('trueFeelings')?'· True Feelings mode ON':''}</div><div class="group" style="background:#1c1c1e;padding:12px 16px"><div style="height:10px;border-radius:5px;background:#2c2c2e;overflow:hidden"><i style="display:block;height:100%;width:${THINK.trust()}%;background:linear-gradient(90deg,#ff453a,#ffd60a,#30d158)"></i></div><div class="sub" style="margin-top:6px;font-size:13px">${THINK.trust()}/100. Goes down if someone tricks Nova on purpose, back up with an apology.</div></div>
     <div class="sec">Phrases you taught</div><div class="group" style="background:#1c1c1e">${L.length?L.map((p,i)=>`<div class="row"><span class="grow">“${esc(p.q)}” → “${esc(p.a)}”</span><button data-ul="${i}" style="color:#ff453a;font-size:13px">Delete</button></div>`).join(''):'<div class="row sub">Say “when I say pizza time, you say let’s gooo!”</div>'}</div>
     <div class="sec">Teach Nova a new example</div><div class="group" style="background:#1c1c1e;padding:12px;display:flex;flex-direction:column;gap:8px"><input id="tx" class="field" placeholder="A sentence, like: im feeling awesome" style="background:#2c2c2e;color:#fff"><select id="ti" class="field" style="background:#2c2c2e;color:#fff">${BRAIN.K.map(k=>`<option>${k}</option>`).join('')}</select><button class="btn" data-teach>Teach & retrain 🧠</button></div>
     <div style="padding:0 16px 20px"><button class="btn" data-wipe style="background:#3a1210;color:#ff453a;width:100%">Wipe Nova’s memory</button></div></div>`;root.appendChild(sh);
@@ -136546,9 +136549,9 @@ reg({id:'pet',name:'Blobby Pet',glyph:'pet',bg:'linear-gradient(#a8ff78,#78ffd6)
 /* ================= Nova Brain: from-scratch learning chatbot ================= */
 const BRAIN=(()=>{
  const DATA={
-  greet:['hi','hello','hey','hey there','good morning','good evening','yo','sup','whats up','hiya','howdy','hello nova','hi nova'],
-  bye:['bye','goodbye','see you','see ya later','gotta go','good night','talk later','cya','i have to leave','later nova'],
-  thanks:['thanks','thank you','thx','thanks a lot','i appreciate it','thank you so much','ty','nice thanks'],
+  greet:['salutations','greetings','aloha','hola','bonjour','heya','hey hey','good afternoon','whats good','wassup','hiii','helloo','hi hi','hey hows it going','good day','hello there','hi there','hey there','hi',' hello'.trim(),'hey','hey there','good morning','good evening','yo','sup','whats up','hiya','howdy','hello nova','hi nova'],
+  bye:['farewell','adios','peace out','cheerio','see you soon','catch you later','bye bye','goodnight nova','bye','goodbye','see you','see ya later','gotta go','good night','talk later','cya','i have to leave','later nova'],
+  thanks:['cheers','much appreciated','gracias','merci','thanks so much','thank u','thanks','thank you','thx','thanks a lot','i appreciate it','thank you so much','ty','nice thanks'],
   howareyou:['how are you','how are you doing','hows it going','how do you feel','are you ok','whats new with you','how is your day','you good'],
   feelgood:['i feel great','im happy','i am so happy','today was awesome','im excited','i feel good','best day ever','im in a good mood','i won'],
   feelbad:['im sad','i feel bad','today was terrible','im upset','i am tired','im bored and sad','i had a bad day','i feel lonely','im stressed','i lost'],
@@ -136604,9 +136607,9 @@ const BRAIN=(()=>{
   if(x=l.match(/^(?:when|if) i say (.+?),? (?:you )?(?:say|reply|answer|respond(?: with)?) (.+)$/)){const L=learned().filter(p=>p.q!==clean(x[1]));L.push({q:clean(x[1]),a:clean(q.slice(q.toLowerCase().lastIndexOf(x[2]))) });store.set('brainLearn',L);return`Got it! When you say “${clean(x[1])}”, I’ll say “${clean(x[2])}”. 🧠`}
   if(x=l.match(/^(?:my name is|call me|i am called|im called) ([a-z][a-z' -]{0,24})$/)){m.name=cap(clean(x[1]));save(m);return`Nice to meet you, ${m.name}! I’ll remember that.`}
   if(x=l.match(/^my (?:favorite|favourite|fav) ([a-z ]{2,20}?) is (.+)$/)){m.fav[clean(x[1])]=clean(x[2]);save(m);return`${cap(clean(x[2]))}! Great pick. I’ll remember your favorite ${clean(x[1])}.`}
-  if(x=l.match(/^my (dog|cat|pet|fish|bird|hamster|bunny|rabbit|turtle|lizard|snake)(?:'?s name)? is (?:named |called )?([a-z][a-z ]{0,20})$/)){m.pets[x[1]]=cap(clean(x[2]));save(m);return`Aww, ${cap(clean(x[2]))} the ${x[1]}! 🐾`}
-  if(x=l.match(/^my (mom|dad|brother|sister|best friend|friend|teacher|grandma|grandpa|cousin)(?:'?s name)? is (?:named |called )?([a-z][a-z ]{0,20})$/)){m.people[x[1]]=cap(clean(x[2]));save(m);return`Got it, your ${x[1]} is ${cap(clean(x[2]))}.`}
-  if(x=l.match(/^i (?:really )?(?:like|love|enjoy) (.{2,40})$/)){const v=clean(x[1]);if(!m.likes.includes(v))m.likes.push(v);m.dislikes=m.dislikes.filter(d=>d!==v);save(m);return pick([`Ooh, ${v}! I’ll remember you like that.`,`Noted: you like ${v} 👍`,`${cap(v)} is cool!`])}
+  if((x=l.match(/^my (dog|cat|pet|fish|bird|hamster|bunny|rabbit|turtle|lizard|snake)(?:'?s name)? is (?:named |called )?([a-z][a-z ]{0,20})$/))&&(/named|called|'s name|s name/.test(l)||(!x[2].includes(' ')&&!(typeof LEX!=='undefined'&&LEX.posOf(x[2]).length)))){m.pets[x[1]]=cap(clean(x[2]));save(m);return`Aww, ${cap(clean(x[2]))} the ${x[1]}! 🐾`}
+  if((x=l.match(/^my (mom|dad|brother|sister|best friend|friend|teacher|grandma|grandpa|cousin)(?:'?s name)? is (?:named |called )?([a-z][a-z ]{0,20})$/))&&(/named|called|'s name|s name/.test(l)||(!x[2].includes(' ')&&!(typeof LEX!=='undefined'&&LEX.posOf(x[2]).length)))){m.people[x[1]]=cap(clean(x[2]));save(m);return`Got it, your ${x[1]} is ${cap(clean(x[2]))}.`}
+  if(x=l.match(/^i (?:really )?(?:like|love|enjoy) (.{2,40})$/)){const v=clean(x[1]).replace(/\bmy\b/g,'your').replace(/\bme\b/g,'you');if(!m.likes.includes(v))m.likes.push(v);m.dislikes=m.dislikes.filter(d=>d!==v);save(m);return pick([`Ooh, ${v}! I’ll remember you like that.`,`Noted: you like ${v} 👍`,`${cap(v)} is cool!`])}
   if(x=l.match(/^i (?:hate|dont like|don't like|dislike) (.{2,40})$/)){const v=clean(x[1]);if(!m.dislikes.includes(v))m.dislikes.push(v);m.likes=m.likes.filter(d=>d!==v);save(m);return`Okay, no ${v}. Got it.`}
   if(x=l.match(/^i live in (.{2,40})$/)){m.place=cap(clean(x[1]));save(m);return`${m.place}! Cool place.`}
   if(x=l.match(/^remember (?:that )?(.{3,120})$/)){m.notes.push(clean(x[1]));save(m);return'I’ll remember that! 📝'}
@@ -136619,7 +136622,11 @@ const BRAIN=(()=>{
   if(/what do you know about me|tell me about me|what do you remember/.test(l)){const p=[];if(m.name)p.push(`your name is ${m.name}`);if(m.place)p.push(`you live in ${m.place}`);if(m.likes.length)p.push(`you like ${m.likes.slice(-4).join(', ')}`);if(m.dislikes.length)p.push(`you don’t like ${m.dislikes.slice(-3).join(', ')}`);Object.entries(m.fav).forEach(([k,v])=>p.push(`your favorite ${k} is ${v}`));Object.entries(m.pets).forEach(([k,v])=>p.push(`your ${k} is ${v}`));Object.entries(m.people).forEach(([k,v])=>p.push(`your ${k} is ${v}`));return p.length?'I know that '+p.join('; ')+'.':'Not much yet! Tell me about yourself.'}
   if(x=l.match(/^forget (?:about )?(.+)$/)){if(/everything|all/.test(x[1])){store.set('brainMem',{});store.set('brainLearn',[]);return'Okay, my memory is wiped clean. 🧽'}const v=clean(x[1]);m.likes=m.likes.filter(d=>d!==v);m.dislikes=m.dislikes.filter(d=>d!==v);Object.keys(m.fav).forEach(k=>{if(k===v||m.fav[k]===v)delete m.fav[k]});m.notes=m.notes.filter(n=>!n.includes(v));if(m.name&&m.name.toLowerCase()===v)m.name=null;save(m);store.set('brainLearn',learned().filter(p=>p.q!==v));return`Forgotten: ${v}.`}
   return null}
- function reply(q0){if(typeof GRAMMAR!=='undefined'){const g=GRAMMAR.answer(q0);if(g){fixes=[];return g}const gs=LEX.graphemes(q0.trim());if(q0.trim()&&gs.length<=4&&gs.every(x=>EMO.isEmo(x))){fixes=[];return EMO.react(q0)}}if(typeof LEX!=='undefined'&&/^(spell ?check|check (my )?spelling|fix (my )?spelling|is .+ a (real )?word\??$)/i.test(q0.trim())){fixes=[];return LEX.answer(q0)}if(/^(when|if) i say/i.test(q0.trim())){fixes=[];return memory(q0)}const n=typeof LEX!=='undefined'?LEX.normalize(q0):{text:q0,fixes:[]};fixes=n.fixes;const q=n.text;const r=memory(q);if(r)return r;const L=learned();let best=null,bs=0;L.forEach(p=>{const s=sim(p.q,q);if(s>bs){bs=s;best=p}});if(best&&bs>=.75)return best.a;
+ const STOPW=new Set('i me my you your it its it\'s is am are a an the this that to of and so me im i\'m'.split(' '));
+ function classify(q){const f=feats(q);if(!f.length)return{intent:null,conf:0};const V=new Set(K.flatMap(k=>DATA[k].concat(extra()[k]||[])).flatMap(tok));if(!tok(q).some(w=>V.has(w)))return{intent:null,conf:0,unknown:true};const{o}=fwd(f);const k=o.indexOf(Math.max(...o));const IV=new Set(DATA[K[k]].concat(extra()[K[k]]||[]).flatMap(tok));const evidence=tok(q).filter(w=>!STOPW.has(w)&&IV.has(w)).length;return{intent:K[k],conf:o[k],evidence}}
+ function learnedMatch(q){let best=null,bs=0;learned().forEach(p=>{const s=sim(p.q,q);if(s>bs){bs=s;best=p}});return best?{a:best.a,q:best.q,score:bs}:null}
+ function reply(q0){if(typeof THINK!=='undefined')return THINK.run(q0).then(r=>r.text);return legacy(q0)}
+ function legacy(q0){if(typeof GRAMMAR!=='undefined'){const g=GRAMMAR.answer(q0);if(g){fixes=[];return g}const gs=LEX.graphemes(q0.trim());if(q0.trim()&&gs.length<=4&&gs.every(x=>EMO.isEmo(x))){fixes=[];return EMO.react(q0)}}if(typeof LEX!=='undefined'&&/^(spell ?check|check (my )?spelling|fix (my )?spelling|is .+ a (real )?word\??$)/i.test(q0.trim())){fixes=[];return LEX.answer(q0)}if(/^(when|if) i say/i.test(q0.trim())){fixes=[];return memory(q0)}const n=typeof LEX!=='undefined'?LEX.normalize(q0):{text:q0,fixes:[]};fixes=n.fixes;const q=n.text;const r=memory(q);if(r)return r;const L=learned();let best=null,bs=0;L.forEach(p=>{const s=sim(p.q,q);if(s>bs){bs=s;best=p}});if(best&&bs>=.75)return best.a;
   if(typeof SELF!=='undefined'){const s=SELF.answer(q);if(s)return s}if(typeof LEX!=='undefined'){const d=LEX.answer(q);if(d)return d}if(best&&bs>=.6)return best.a;
   const f=feats(q);if(!f.length)return'…?';const V=new Set(K.flatMap(k=>DATA[k].concat(extra()[k]||[])).flatMap(tok));if(!tok(q).some(w=>V.has(w)))return pick(['I don’t know those words yet! Teach me with “when I say … you say …”.','That’s new to me 🤔 You can teach me in the 🧠 Brain panel.','Hmm, I haven’t learned that yet.']);const{o}=fwd(f);const k=o.indexOf(Math.max(...o));const conf=o[k];const m=mem();last={q,intent:K[k],conf};
   const nw=tok(q).length;const noun=typeof LEX!=='undefined'?tok(q).find(w=>w.length>2&&LEX.POS.has(w)&&LEX.POS.get(w).has('noun')&&!['thing','things','time','way','day','lot','kind'].includes(w)):null;
@@ -136628,7 +136635,7 @@ const BRAIN=(()=>{
   return REPLY[K[k]](m)}
  function teachIntent(text,intent){const ex=extra();(ex[intent]=ex[intent]||[]).push(text.toLowerCase());store.set('brainEx',ex);train()}
  train();
- return{reply,memory,train,teachIntent,mem,learned,K,get acc(){return acc},get n(){return trained},get last(){return last},get ms(){return ms},get fixes(){return fixes},arch:`${D}→${H}→${K.length}`}})();
+ return{reply,legacy,classify,learnedMatch,replyIntent:(k,m)=>{const A={greet:'GREET',bye:'BYE',thanks:'THANKS',howareyou:'HOWAREYOU',compliment:'COMPLIMENT',insult:'INSULT',agree:'AGREE',disagree:'DISAGREE',bored:'BORED',game:'GAME',music:'MUSIC',food:'FOOD',question:'UNKNOWNQ',feelgood:'FEELGOOD',feelbad:'FEELBAD'};if(typeof CFG!=='undefined'&&A[k])return CFG.say(A[k]);if(k==='joke'&&typeof CFG!=='undefined')return CFG.say('JOKEINTRO')+' '+pick(JOKES);if(k==='whoareyou'&&typeof SELF!=='undefined')return SELF.answer('who are you');if(k==='help'&&typeof SELF!=='undefined')return SELF.answer('what can you do');return REPLY[k](m||mem())},tok,sim,setFixes:f=>{fixes=f},memory,train,teachIntent,mem,learned,K,get acc(){return acc},get n(){return trained},get last(){return last},get ms(){return ms},get fixes(){return fixes},arch:`${D}→${H}→${K.length}`}})();
 
 /* ================= Nova lexicon data (hand-written core) ================= */
 const LEXDATA={
@@ -136788,7 +136795,7 @@ const LEX=(()=>{
  function load(){if(WORDS)return;WORDS=new Set();LOWER=new Map();const el=document.getElementById('wl');if(!el)return;let prev='';for(const l of el.textContent.split('\n')){if(!l)continue;const k=l.charCodeAt(0)-48,w=prev.slice(0,k)+l.slice(1);prev=w;WORDS.add(w);const lw=w.toLowerCase();if(!LOWER.has(lw)||w===lw)LOWER.set(lw,w)}LEXDATA.known.split(' ').forEach(w=>{WORDS.add(w);LOWER.set(w,w)})}
  const count=()=>{load();return WORDS.size};
  const lemma=w=>{w=w.toLowerCase();if(POS.has(w)&&!IRRB.has(w))return{lemma:w,form:''};if(IRRB.has(w))return{lemma:IRRB.get(w),form:IRR.get(IRRB.get(w)).past===w?'past':'past participle'};if(PLB.has(w))return{lemma:PLB.get(w),form:'plural'};
-  const tries=[[/ies$/,'y','plural / -s form'],[/ied$/,'y','past'],[/(ss|sh|ch|x|z|o)es$/,'$1','plural / -s form'],[/([^s])s$/,'$1','plural / -s form'],[/(.)\1ing$/,'$1','-ing form'],[/ing$/,'','-ing form'],[/ing$/,'e','-ing form'],[/(.)\1ed$/,'$1','past'],[/ed$/,'','past'],[/ed$/,'e','past'],[/ier$/,'y','comparative'],[/iest$/,'y','superlative'],[/(.)\1er$/,'$1','comparative'],[/er$/,'','comparative'],[/r$/,'','comparative'],[/est$/,'','superlative'],[/ily$/,'y','adverb form'],[/ly$/,'','adverb form']];
+  const tries=[[/ies$/,'y','plural / -s form'],[/ses$/,'s','plural / -s form'],[/ied$/,'y','past'],[/(ss|sh|ch|x|z|o)es$/,'$1','plural / -s form'],[/([^s])s$/,'$1','plural / -s form'],[/(.)\1ing$/,'$1','-ing form'],[/ing$/,'','-ing form'],[/ing$/,'e','-ing form'],[/(.)\1ed$/,'$1','past'],[/ed$/,'','past'],[/ed$/,'e','past'],[/ier$/,'y','comparative'],[/iest$/,'y','superlative'],[/(.)\1er$/,'$1','comparative'],[/er$/,'','comparative'],[/r$/,'','comparative'],[/est$/,'','superlative'],[/ily$/,'y','adverb form'],[/ly$/,'','adverb form']];
   for(const[rx,rep,form]of tries){if(rx.test(w)){const b=w.replace(rx,rep);if(POS.has(b))return{lemma:b,form}}}return{lemma:w,form:''}};
  const posOf=w=>{const l=w.toLowerCase();if(POS.has(l))return[...POS.get(l)];const{lemma:b,form}=lemma(l);if(POS.has(b)){const ps=[...POS.get(b)];if(/ing|past/.test(form)&&ps.includes('verb'))return['verb ('+form+')'];if(/plural/.test(form)&&ps.includes('noun'))return['noun (plural)',...(ps.includes('verb')?['verb (he/she/it form)']:[])];if(/compar|superl/.test(form))return['adjective ('+form+')'];if(/adverb/.test(form))return['adverb'];return ps}return[]};
  const known=w=>{if(!w)return true;if(/^\d/.test(w)||/[^\p{L}'’\-]/u.test(w))return true;load();const l=w.toLowerCase().replace(/’/g,"'");if(POS.has(l)||WORDS.has(w)||LOWER.has(l)||IRRB.has(l)||PLB.has(l))return true;if(/'s$/.test(l)&&known(l.slice(0,-2)))return true;if(/n't$|'re$|'ll$|'ve$|'d$|'m$/.test(l))return true;return false};
@@ -136820,7 +136827,7 @@ const LEX=(()=>{
  function isaChain(word){const chain=[word.toLowerCase()];let w=lemma(word).lemma;if(w!==chain[0])chain.push(w);const seen=new Set(chain);while(ISA.has(w)){w=ISA.get(w);if(seen.has(w))break;seen.add(w);chain.push(w)}return chain}
  async function category(word){const ch=isaChain(word);if(ch.length>1&&ISA.has(lemma(word).lemma))return ch;const d=await define(word);const nd=d.senses.find(s=>/noun/.test(s.pos));if(!nd)return ch;const t=nd.defs[0].toLowerCase().replace(/[^a-z\s-]/g,' ').split(/\s+/);let i=t.findIndex(x=>/^(a|an|any|the|one)$/.test(x));if(i<0)i=-1;for(let k=i+1;k<Math.min(t.length,i+7);k++){const x=t[k];if(!x)continue;if(/^(of|with|that|which|who|for|in|used)$/.test(x))break;const p=POS.get(x);if(p&&p.has('noun')&&!p.has('adjective')){return[word.toLowerCase(),...isaChain(x)]}}return ch}
  // inflections
- const plural=w=>{w=w.toLowerCase();if(PL.has(w))return PL.get(w);if(/[^aeiou]y$/.test(w))return w.slice(0,-1)+'ies';if(/(s|sh|ch|x|z)$/.test(w))return w+'es';if(/fe?$/.test(w)&&!/(roof|chief|belief|chef)$/.test(w))return w.replace(/fe?$/,'ves');return w+'s'};
+ const plural=w=>{w=w.toLowerCase();if(PL.has(w))return PL.get(w);if(PLB.has(w))return w;if(/[^s]s$/.test(w)&&!POS.get(w)?.has('adjective')&&(POS.has(w.slice(0,-1))||known(w.slice(0,-1))))return w;if(/[^aeiou]y$/.test(w))return w.slice(0,-1)+'ies';if(/(s|sh|ch|x|z)$/.test(w))return w+'es';if(/fe?$/.test(w)&&!/(roof|chief|belief|chef)$/.test(w))return w.replace(/fe?$/,'ves');return w+'s'};
  const past=w=>{w=w.toLowerCase();if(IRR.has(w))return IRR.get(w);let p;if(/e$/.test(w))p=w+'d';else if(/[^aeiou]y$/.test(w))p=w.slice(0,-1)+'ied';else if(/^[^aeiou]*[aeiou][^aeiouwxy]$/.test(w))p=w+w.at(-1)+'ed';else p=w+'ed';return{past:p,pp:p}};
  const ing=w=>{w=w.toLowerCase();if(/ie$/.test(w))return w.slice(0,-2)+'ying';if(/[^e]e$/.test(w))return w.slice(0,-1)+'ing';if(/^[^aeiou]*[aeiou][^aeiouwxy]$/.test(w))return w+w.at(-1)+'ing';return w+'ing'};
  // ---- characters ----
@@ -136834,9 +136841,9 @@ const LEX=(()=>{
   const tone=cps.find(c=>TONES[c]);const parts=cps.filter(c=>c!==0x200D&&!TONES[c]).map(c=>CH.get(c)||('U+'+c.toString(16).toUpperCase()));
   let n=parts.length>1&&cps.includes(0x200D)?parts.join(' + '):parts.join(' ');if(cps[1]===0x20E3)n='keycap '+parts[0];if(tone)n+=` (${TONES[tone]})`;return n}
  const isEmoji=g=>/\p{Extended_Pictographic}|\p{Regional_Indicator}/u.test(g);
- function chars(s){return graphemes(s).filter(g=>g.trim()).map(g=>({g,name:charName(g),emoji:isEmoji(g),cp:[...g].map(c=>'U+'+c.codePointAt(0).toString(16).toUpperCase().padStart(4,'0')).join(' ')}))}
+ function chars(s){return[...new Set(graphemes(s).filter(g=>g.trim()))].map(g=>({g,name:charName(g),emoji:isEmoji(g),cp:[...g].map(c=>'U+'+c.codePointAt(0).toString(16).toUpperCase().padStart(4,'0')).join(' ')}))}
  // ---- questions about words ----
- const describe=c=>{const e=typeof EMO!=='undefined'?EMO.get(c.g):null;const u=typeof SYMUSE!=='undefined'?SYMUSE[c.g]:null;return`${c.g} is called “${c.name}”${e&&e.m.split(' ').length>2?`. It usually means ${e.m}`:u?`. It’s ${u.replace(/^([a-z]+[^:]*): /,'the $1, which ')}`:''}.`};
+ const describe=c=>{const e=typeof EMO!=='undefined'?EMO.get(c.g):null;const u=typeof SYMUSE!=='undefined'?SYMUSE[c.g]:null;return`${c.g} is called “${c.name}”${e&&e.m.split(' ').length>2?`. It usually means ${e.m}`:u?(/: /.test(u)?`. It’s the ${u.replace(/: /,', which ')}`:`. It ${u}`):''}.`};
  function answer(q){const l=q.toLowerCase().trim().replace(/[?!.]+$/,'');let m;
   const g=graphemes(q.trim());if(q.trim()&&g.length<=3&&g.every(x=>!/[\p{L}\p{N}]/u.test(x)||isEmoji(x)))return chars(q.trim()).map(describe).join(' ');
   if(m=q.match(/^(?:what(?:'s| is| does)?(?: the)?(?: emoji| symbol| character)? )?(\S{1,8}) (?:mean|stand for|called)\??$/i)){const s=m[1];if([...s].some(c=>!/[\p{L}\p{N}]/u.test(c)||isEmoji(c)))return chars(s).map(describe).join(' ')}
@@ -137311,7 +137318,7 @@ const GRAMMAR=(()=>{
   // run-on note
   t.split(/(?<=[.!?])\s+/).forEach(s=>{if(s.split(/\s+/).length>28&&!/[,;:]/.test(s))issues.push({from:s.slice(0,30)+'…',to:'',why:'this might be a run-on sentence; try splitting it into shorter sentences',note:1})});
   return{text:t,issues}}
- function polish(s){if(!s)return s;let t=s.replace(/\bi\b/g,'I').replace(/\bi'(m|ve|ll|d)\b/g,"I'$1");t=t.replace(/^(\W*)([a-z])/,(m,a,c)=>a+c.toUpperCase());return t}
+ function polish(s){if(!s)return s;let t=s.replace(/\bi\b/g,'I').replace(/\bi'(m|ve|ll|d)\b/g,"I'$1");t=t.replace(/^([\s"“'‘(]*)([a-z])/,(m,a,c)=>a+c.toUpperCase());return t}
  const CHECK_RX=/^(?:please )?(?:check my grammar(?: in| of| for)?|fix my grammar(?: in)?|check (?:the |my )?(?:spelling and )?grammar(?: of| in)?|grammar check|is this (?:correct|right|grammatical)|is this sentence (?:correct|right)|fix this sentence|correct this sentence|fix this|correct this|proofread(?: this)?|check this(?: sentence)?)\s*:?\s+["“]?(.+?)["”]?$/i;
  function answer(q){const m=q.trim().match(CHECK_RX);if(m){const r=check(m[1]);const sp=LEX.normalize(r.text);if(sp.fixes.length){r.text=sp.text;r.issues.unshift(...sp.fixes.map(f=>({from:f[0],to:f[1],why:'spelling'})))}const real=r.issues.filter(i=>!i.note);if(!r.issues.length)return'That looks great to me! ✅ No grammar or punctuation problems found.';
    return(real.length?`Here’s the fixed version: “${r.text}”\n`:'')+r.issues.slice(0,5).map(i=>i.note?`• Note: ${i.why}.`:`• ${i.from==='(end)'?'Added '+i.to+' at the end':`“${i.from}” → “${i.to}”`}: ${i.why}.`).join('\n')}
@@ -137319,16 +137326,411 @@ const GRAMMAR=(()=>{
   return null}
  return{check,polish,answer,anWord}})();
 
+/* ================= UNDERSTAND: parsing, sentiment, sarcasm, plausibility, facts ================= */
+const UND=(()=>{
+ const POSW=new Set('new puppy kitten built made good great awesome amazing happy glad excited fun funny cool nice love loved like liked enjoy enjoyed best better win won winning passed beat perfect wonderful fantastic beautiful cute proud lucky yay yes favorite fav fave delicious yummy epic sweet kind friendly helpful thanks thank laugh laughed smile smiled hug hugged celebrate celebrated party birthday vacation holiday weekend gift present prize trophy free relaxed calm safe healthy better improved finished done succeeded success brave strong smart awesome incredible legendary goated fire lit hype hyped stoked thrilled pumped delighted grateful thankful adore adored excellent super brilliant'.split(' '));
+ const NEGW=new Set('bad terrible awful horrible sad unhappy upset angry mad annoyed annoying hate hated dislike boring bored tired exhausted sick ill hurt hurts pain painful broke broken break lost lose losing fail failed failing died dead death cry cried crying scared afraid worried nervous stressed lonely alone ugly gross mean rude stupid dumb worst worse fight fought argued yelled punished grounded detention injured bleeding crashed ruined stuck sucks suck boo ugh unfair wrong problem trouble missed forgot hard difficult embarrassing embarrassed jealous anxious miserable depressed disappointing disappointed furious frustrated bullied bully sore fever cold flu cough headache stomachache rejected dumped'.split(' '));
+ const NEGEVENT=new Set('test tests exam exams quiz quizzes homework chores monday mondays traffic detention dentist shots shot vaccine surgery school schoolwork essay project deadline rain alarm waiting line lines laundry cleaning dishes taxes bills math tuesday'.split(' '));
+ const POSEVENT=new Set('birthday vacation holiday holidays weekend party pizza summer christmas presents present gift gifts snow day field trip recess friday break sleepover concert game games'.split(' '));
+ const INTENS=new Set('very so really super extremely totally too incredibly literally absolutely'.split(' '));
+ const NEGATE=/^(not|no|never|don't|doesn't|didn't|isn't|aren't|wasn't|weren't|can't|won't|cannot|ain't|hardly|barely)$/;
+ const SARC_MARK=/\b(yeah right|oh great|oh wonderful|oh joy|just what i needed|just great|thanks a lot|wow thanks|so fun not|best day ever(?! because)|love that for me|totally not|sure thing buddy|as if)\b|\/s\b/i;const SARC_EMO=/🙄|😒|😑/;const SARC_START=/^(great|wonderful|perfect|awesome|fantastic|lovely|amazing|oh great|oh wow|wow)\s*[,!.]/i;
+ const words=s=>s.toLowerCase().replace(/[’]/g,"'").match(/[a-z0-9']+/g)||[];
+ // ---------- part-of-speech tagging ----------
+ const SUBJ=/^(i|you|he|she|it|we|they|this|that|there|who|what)$/;
+ const RELS=/^(mom|dad|mother|father|sister|brother|friend|teacher|grandma|grandpa|cousin|aunt|uncle|dog|cat|pet|hamster|fish|bird|coach|neighbor|baby|bunny|rabbit|turtle)$/;
+ function tag(tokens){const out=tokens.map((w,i)=>{const l=w.toLowerCase();const ps=LEX.posOf(l);let t=ps[0]||'';if(/^\d+$/.test(l))t='number';else if(!t){if(/ly$/.test(l))t='adverb';else if(/ing$/.test(l))t='verb (-ing form)';else if(/ed$/.test(l))t='verb (past)';else if(/(ous|ful|ive|able|ible|al|ic|less|ish)$/.test(l))t='adjective';else if(/^[A-Z]/.test(w)&&i>0)t='name';else t='noun'}return{w,l,ps,t}});
+  for(let i=0;i<out.length-2;i++){if(out[i].l==='my'&&RELS.test(out[i+1].l)){const c=out[i+2];if(!LEX.posOf(c.l).length&&!/(ing|ed|ly)$/.test(c.l)&&!/^\d/.test(c.l)&&!/^(is|was|has|had|and|who|just|really|got|went|said)$/.test(c.l)){c.t='name';c.w=c.w[0].toUpperCase()+c.w.slice(1)}}}
+  // context fixes
+  for(let i=0;i<out.length;i++){const p=out[i-1],c=out[i];const has=x=>c.ps.some(q=>q.startsWith(x));
+   if(p&&/^(the|a|an|my|your|his|her|our|their|its|this|that|some|every)$/.test(p.l)&&has('noun'))c.t='noun';
+   else if(p&&/^(i|you|we|they|he|she|it|who)$/.test(p.l)&&has('verb'))c.t=c.ps.find(q=>q.startsWith('verb'))||'verb';
+   else if(p&&has('verb')&&/s$/.test(c.l)&&(p.t==='name'||(p.t.startsWith('noun')&&out[i-2]&&/^(the|a|an|my|your|his|her|our|their)$/.test(out[i-2].l))))c.t='verb (he/she/it form)';
+   else if(p&&/^(is|are|am|was|were|be|been)$/.test(p.l)&&/ing$/.test(c.l)&&!c.ps.includes('adjective'))c.t='verb (-ing form)';
+   else if(p&&p.l==='to'&&has('verb'))c.t='verb';
+   else if(p&&/^(will|would|can|could|should|must|might|do|does|did|don't|doesn't|didn't|won't|can't)$/.test(p.l)&&has('verb'))c.t='verb';
+   if(/^[A-Z][a-z]+$/.test(c.w)&&i>0&&!c.ps.length&&c.t!=='verb (he/she/it form)')c.t='name'}
+  return out}
+ // ---------- frame parsing ----------
+ const WH=/^(who|what|when|where|why|how|which|whose)$/;const AUXQ=/^(is|are|am|was|were|do|does|did|can|could|will|would|should|have|has|had|may|might)$/;
+ const EXP={"i'm":'i am',"im":'i am',"you're":'you are',"it's":'it is',"he's":'he is',"she's":'she is',"that's":'that is',"we're":'we are',"they're":'they are',"i've":'i have',"i'll":'i will',"i'd":'i would',"isn't":'is not',"aren't":'are not',"wasn't":'was not',"don't":'do not',"doesn't":'does not',"didn't":'did not',"can't":'can not',"won't":'will not',"haven't":'have not'};
+ function parse(text0){const s=text0.trim().replace(/[’]/g,"'").replace(/\b[A-Za-z]+'[a-z]+\b|\bim\b/gi,w=>{const e=EXP[w.toLowerCase()];return e?(w[0]===w[0].toUpperCase()?e[0].toUpperCase()+e.slice(1):e):w});const toks=s.match(/[A-Za-z0-9']+/g)||[];const T=tag(toks);const L=T.map(x=>x.l);
+  const f={text:s,tokens:T,type:'statement',subj:null,verb:null,obj:null,comp:null,place:null,time:null,neg:false,tense:'present',wh:null,owner:null,rel:null,name:null};
+  if(!L.length)return f;
+  if(WH.test(L[0])){f.type='question';f.wh=L[0]}else if(AUXQ.test(L[0])&&L.length>2||AUXQ.test(L[0])&&/\?$/.test(s))f.type='yesno';else if(/\?$/.test(s))f.type='question';
+  else if(LEX.POS.get(L[0])?.has('verb')&&!/^(i|you|we|they|he|she|it)$/.test(L[0])&&!/^(like|love|hope|want|need)$/.test(L[0])&&T[0].t.startsWith('verb'))f.type='command';
+  f.neg=L.some(w=>NEGATE.test(w));
+  // time
+  const tm=s.match(/\b(today|tonight|yesterday|tomorrow|last (night|week|year|month|weekend)|next (week|year|month|weekend|time)|this (morning|afternoon|evening|weekend|week)|on (monday|tuesday|wednesday|thursday|friday|saturday|sunday)|right now|later|earlier|soon)\b/i);if(tm)f.time=tm[0];
+  const pl=s.match(/\b(at|in|on|to) (the |my |our |your |a )?(school|home|house|park|store|mall|beach|pool|gym|church|work|class|library|hospital|doctor|dentist|game|party|lake|zoo|camp|field|bus|car|room|kitchen|backyard|yard|restaurant|airport|grandma's|grandpa's|[A-Z][a-z]+)\b/);if(pl)f.place=pl[0];
+  // subject: first noun phrase/pronoun before main verb
+  let vi=-1;for(let i=(f.type==='yesno'?2:f.wh?1:0);i<T.length;i++){const t=T[i];if(t.t.startsWith('verb')||t.t==='helping verb'){if(i>0&&/^(the|a|an|my|your)$/.test(L[i-1])&&t.ps.includes('noun'))continue;vi=i;break}}
+  const lead=(s.match(/^((?:\w+\s*,\s*)+)/)||[''])[0].split(',').filter(x=>x.trim()).length;const subjEnd=vi<0?Math.min(T.length,3):vi;const subjToks=T.slice(lead+(f.type==='yesno'?1:f.wh?1:0),subjEnd).filter(x=>!/^(and|but|so|then|well|oh|ok|okay|yeah|hey|hi|like|um|today|yesterday)$/.test(x.l));
+  for(let i=0;i<T.length-1;i++){if(T[i].l==='my'&&/^(mom|dad|mother|father|sister|brother|friend|teacher|grandma|grandpa|cousin|aunt|uncle|dog|cat|pet|hamster|fish|bird|coach|neighbor|baby|bunny|rabbit|turtle)$/.test(T[i+1].l)&&T[i+2]){const c=T[i+2];if(!LEX.posOf(c.l).length&&!/(ing|ed|ly)$/.test(c.l)&&!/^\d/.test(c.l)&&!/^(is|was|has|had|and|who|just|really|got|went|said)$/.test(c.l)){c.t='name';c.w=c.w[0].toUpperCase()+c.w.slice(1)}}}
+  if(subjToks.length){const head=[...subjToks].reverse().find(x=>/noun|pronoun|name/.test(x.t))||subjToks.at(-1);f.subj={text:subjToks.map(x=>x.w).join(' '),head:head.l,headW:head.w};
+   const own=subjToks.find(x=>/^(my|your|his|her|our|their)$/.test(x.l));if(own)f.owner=own.l;const nm=subjToks.find(x=>x.t==='name'||(/^[A-Z]/.test(x.w)&&x!==subjToks[0]&&!LEX.POS.has(x.l)));if(nm)f.name=nm.w;
+   if(own&&/^(mom|dad|mother|father|sister|brother|friend|best|teacher|grandma|grandpa|cousin|aunt|uncle|dog|cat|pet|hamster|fish|bird|coach|neighbor|baby)$/.test(subjToks[subjToks.indexOf(own)+1]?.l||''))f.rel=subjToks[subjToks.indexOf(own)+1].l+(subjToks[subjToks.indexOf(own)+1].l==='best'?' friend':'')}
+  if(vi>=0){let j=vi;const aux=[];while(j<T.length){const t=T[j],nx=T[j+1],nx2=T[j+2];if(t.t==='helping verb'&&!(nx&&/^(going)$/.test(nx.l)===false&&false)||NEGATE.test(t.l)||/^(gonna|just|really|also|always|never|finally|totally|still)$/.test(t.l)&&nx){if(t.t==='helping verb'&&(!nx||!(nx.t.startsWith('verb')||nx.t==='helping verb'||NEGATE.test(nx.l)||/^(gonna|going|just|really|also|always|never|finally|totally|still|not)$/.test(nx.l)))&&/^(is|are|am|was|were)$/.test(t.l))break;aux.push(t.l);j++;continue}if(t.l==='going'&&nx&&nx.l==='to'&&nx2&&(nx2.ps.includes('verb')||nx2.t.startsWith('verb'))&&!/^(the|a|my|school|bed|work)$/.test(nx2.l)){aux.push('gonna');j+=2;continue}break}let main=T[j]&&(T[j].t.startsWith('verb')&&!(T[j].t==='helping verb')||T[j].ps.includes('verb')||T[j].l==='going'||/^(is|are|am|was|were|be|been)$/.test(T[j].l))?T[j]:null;if(!main&&aux.length){main={l:aux[aux.length-1],w:aux[aux.length-1]};j--}
+   if(main){const lm=LEX.lemma(main.l);f.verb={lemma:/^(is|are|am|was|were|be|been|'s|'m|'re)$/.test(main.l)?'be':lm.lemma,word:main.w,aux,prog:/ing$/.test(main.l)&&aux.some(a=>/^(is|are|am|was|were)$/.test(a))};f.tense=aux.includes('gonna')||(/^(going|coming|leaving)$/.test(main.l)&&f.time&&/tomorrow|next|tonight|later|soon|on (mon|tue|wed|thu|fri|sat|sun)|this (week|weekend|afternoon|evening)/.test(f.time))?'future':/^(was|were|did|didn't|had)$/.test(aux[0]||'')||/past/.test(lm.form)||/(ed)$/.test(main.l)&&!aux.length?'past':aux.some(a=>/^(will|gonna|going)$/.test(a))?'future':/^(was|were)$/.test(main.l)?'past':'present';
+    if(f.tense==='present'&&f.time&&/tomorrow|next|tonight|later|soon/.test(f.time)&&!/^(be|have|need|want)$/.test(f.verb.lemma))f.tense='future';
+    const rest=T.slice(j+1);const stop=rest.findIndex(x=>/^(at|in|on|to|for|with|because|but|and|when|so|after|before|yesterday|today|tomorrow|tonight|last|next|this|all|every)$/.test(x.l)&&x!==rest[0]);const objAll=(stop<0?rest:rest.slice(0,stop)).filter(x=>!/^(really|very|so|just|away|home|back|out|up|down|around|off|here|there|over|again|too|now)$/.test(x.l));if(objAll.length&&/^(to|at|in|on|for|with|into|from)$/.test(objAll[0].l)){if(!f.place)f.place=objAll.map(x=>x.w).join(' ');objAll.length=0}const objToks=objAll.filter(x=>!/^(the|a|an)$/.test(x.l));
+    if(objToks.length){if(/^(feel|seem|look|sound|get|become|stay|be)$/.test(f.verb.lemma)&&objToks.length<=2&&objToks.every(x=>x.ps.includes('adjective')||/(ed|ing)$/.test(x.l)&&!x.ps.includes('noun'))||f.verb.lemma==='be'&&objToks[0].t.startsWith('adjective')||f.verb.lemma==='be'&&objToks.length===1&&objToks[0].ps.includes('adjective'))f.comp=objToks.map(x=>x.w).join(' ');else{const h=objToks.find(x=>/noun|name/.test(x.t))||objToks.at(-1);f.obj={text:objAll.map(x=>x.w).join(' '),bare:objToks.map(x=>x.w).join(' '),head:h.l}}}}}
+  return f}
+ // ---------- sentiment & sarcasm ----------
+ const PHRASE_NEG=/\b(moved away|passed away|broke up|got hurt|got sick|got lost|left me|left us|ran away|got in trouble|got grounded)\b/i;
+ function sentiment(text,ctx={}){const W=words(text);let s=0,n=0,boost=1,neg=false;const hits=[];const ph=text.match(PHRASE_NEG);if(ph){s-=1.2;n++;hits.push(ph[0])}
+  W.forEach((w,i)=>{if(INTENS.has(w)){boost=1.6;return}if(NEGATE.test(w)){neg=true;return}const lw=w.length>3?LEX.lemma(w).lemma:w;let v=POSW.has(w)||POSW.has(lw)?1:NEGW.has(w)||NEGW.has(lw)?-1:0;if(v){if(neg)v=-v*.8;s+=v*boost;n++;hits.push(w)}boost=1;if(/[.!?,]/.test(w))neg=false});
+  W.forEach(w=>{const b=LEX.lemma(w).lemma;if(NEGEVENT.has(w)||NEGEVENT.has(b)){s-=.7;n++;hits.push(w)}else if(POSEVENT.has(w)||POSEVENT.has(b)){s+=.7;n++;hits.push(w)}});
+  const butI=W.lastIndexOf('but');if(butI>0){const after=W.slice(butI+1);const a=after.reduce((acc,w)=>acc+(POSW.has(w)?1:NEGW.has(w)?-1:0),0);if(a)s=s*.4+a*1.2}
+  const ev=typeof EMO!=='undefined'?EMO.valence(text):0;if(ev){s+=ev*1.2;n++}
+  const v=n?Math.max(-1,Math.min(1,s/Math.max(1.5,n*.9))):0;return{v,hits}}
+ function sarcasm(text,ctx={}){const W=words(text);const sen=sentiment(text);let p=0;const why=[];
+  if(SARC_MARK.test(text)){p+=.55;why.push('sarcasm phrase')}if(SARC_EMO.test(text)){p+=.3;why.push('eye-roll emoji')}if(SARC_START.test(text.trim())){p+=.3;why.push('starts with “'+text.trim().split(/[ ,!.]/)[0]+'”')}
+  const negEv=W.find(w=>NEGEVENT.has(w)||NEGEVENT.has(LEX.lemma(w).lemma));const strongPos=W.some(w=>/^(love|great|awesome|amazing|wonderful|best|fantastic|yay|perfect|fun|thrilled|cant|can't)$/.test(w));
+  if(negEv&&strongPos&&!W.some(w=>NEGATE.test(w))){p+=.4;why.push(`happy words about “${negEv}”`)}
+  const dis=(BRAIN.mem().dislikes||[]);const dl=dis.find(d=>W.includes(d)||W.includes(LEX.plural(d))||text.toLowerCase().includes(d));if(dl&&strongPos){p+=.4;why.push(`you told me you don’t like ${dl}`)}
+  if(ctx.recentMood!==undefined&&ctx.recentMood<-.4&&sen.v>.5&&negEv){p+=.15;why.push('your mood was low a moment ago')}
+  if(/!{0,1}\.{3}$/.test(text.trim())&&strongPos){p+=.15;why.push('trailing “…”')}
+  return{p:Math.min(1,p),why}}
+ // ---------- plausibility ----------
+ const IMPOSSIBLE=[[/\bi (?:can|could) (fly|teleport|breathe underwater|turn invisible|read minds|stop time|shoot lasers)\b/i,m=>`people can’t ${m[1]}`],[/\bi(?:'m| am) (?:a |an )?(dragon|unicorn|dinosaur|alien|ghost|vampire|god|wizard|robot|cat|dog|fish|bird|horse|superhero|mermaid)\b/i,m=>`you’re a human typing on a phone, not ${/^[aeiou]/.test(m[1])?'an':'a'} ${m[1]}`],[/\bi(?:'m| am) (?:invisible|immortal|a billion years old)\b/i,()=>'that isn’t possible for a person'],[/\bi(?:'m| am) the (?:president|king|queen|ruler) of (?:the )?(?:world|universe|earth|galaxy)\b/i,()=>'there’s no ruler of the whole world'],[/\bi (?:created|made) the (?:universe|world|earth|sun)\b/i,()=>'the universe is about 13.8 billion years old']];
+ const FACTS=[[/\bthe sun is a planet\b/i,'the Sun is a star ⭐','sunplanet'],[/\bspiders? (?:is|are) (?:an )?insects?\b/i,'spiders are arachnids, not insects. They have 8 legs, insects have 6','spider'],[/\bbats? (?:is|are) (?:a )?birds?\b/i,'bats are mammals, not birds 🦇','bat'],[/\bwhales? (?:is|are) (?:a )?fish\b/i,'whales are mammals. They breathe air!','whale'],[/\bthe moon is a planet\b/i,'the Moon is Earth’s moon, not a planet','moon'],[/\bthe earth is flat\b/i,'Earth is round, a sphere. We have photos from space!','flat'],[/\bpluto is a planet\b/i,'Pluto is called a dwarf planet now (since 2006)','pluto'],[/\b(?:a )?tomato(?:es)? (?:is|are) (?:a )?vegetables?\b/i,'fun fact: tomatoes are technically fruits, because they have seeds','tomato'],[/\bpenguins? can fly\b/i,'penguins can’t fly, but they’re amazing swimmers 🐧','penguin']];
+ function plausible(text,f){const t=text.trim();if(/\b(pretend|imagine|in (my|a) (story|game|dream)|role ?play|let's say|what if|jk|just kidding|lol|lmao|haha|😂|🤣)\b/i.test(t))return{ok:true,playful:true};
+  let m=t.match(/\b(?:i(?:'m| am)|my age is|i turned)\s+(\d{1,4})(?:\s*(?:years?|yrs?) old)?\b(?!\s*(?:%|percent|feet|ft|inches|in|pounds|lbs|minutes|min|hours|dollars|\$|times|th|st|nd|rd|on|in a|in line|for|out|points))/i);
+  if(m&&!/\b(i'm|i am) (\d+) (in|on|for|out)/i.test(t)){const n=+m[1];if(n<4||n>122){const sug=n<4?[n+10,10+n].find(x=>x>=5):n<1000?[+String(n).slice(0,2),+String(n).slice(1)].find(x=>x>=5&&x<=99):null;return{ok:false,kind:'age',key:'age:'+n,value:n,sug,why:n<4?`a ${n}-year-old can’t type messages`:`the oldest person ever recorded lived to 122`}}}
+  m=t.match(/\bi(?:'m| am) (\d+(?:\.\d+)?) (?:feet|foot|ft) tall\b/i);if(m&&+m[1]>8.5)return{ok:false,kind:'height',key:'height',why:'the tallest person ever was about 8 feet 11 inches'};
+  m=t.match(/\bi ran (\d+) (?:mph|miles per hour)\b/i);if(m&&+m[1]>28)return{ok:false,kind:'speed',key:'speed',why:'the fastest human ever ran about 27 mph'};
+  for(const[rx,fn]of IMPOSSIBLE){const x=t.match(rx);if(x)return{ok:false,kind:'impossible',key:'imp:'+x[0].toLowerCase(),why:fn(x)}}
+  for(const[rx,fix,key]of FACTS)if(rx.test(t))return{ok:false,kind:'mistake',key:'fact:'+key,why:fix};
+  const mem=BRAIN.mem();m=t.match(/^my name is ([a-z]+)/i);if(m&&mem.name&&mem.name.toLowerCase()!==m[1].toLowerCase())return{ok:false,kind:'contradiction',key:'name',why:`I thought your name was ${mem.name}`,newName:m[1]};
+  return{ok:true}}
+ // ---------- restating (pronoun shift) ----------
+ const SHIFT={i:'you',me:'you',my:'your',mine:'yours',myself:'yourself',am:'are',"i'm":"you're",we:'you',us:'you',our:'your',ours:'yours',"we're":"you're","i've":"you've","i'll":"you'll","i'd":"you'd",you:'I',your:'my',yours:'mine',"you're":"I'm"};
+ function restate(text){const mem=BRAIN.mem();const NM=new Set([mem.name,...Object.values(mem.people||{}),...Object.values(mem.pets||{})].filter(Boolean).map(x=>x.toLowerCase()));let t=text.trim().replace(/[.!?]+$/,'').replace(/^(so|well|oh|ok|okay|um|like|guess what|yeah|hey|and)\s*,?\s*/i,'');let prevI=false;
+  let prevYou=false;t=t.replace(/[A-Za-z']+/g,(w)=>{const l=w.toLowerCase();if(l==='was'&&prevI){prevI=false;return'were'}if(prevYou&&(l==='are'||l==='were')){prevYou=false;return l==='are'?'am':'was'}prevI=l==='i';prevYou=l==='you';return SHIFT[l]!==undefined?SHIFT[l]:NM.has(l)?w[0].toUpperCase()+w.slice(1):w});return t}
+ // ---------- facts (triples) ----------
+ const facts=()=>store.get('brainFacts',[]);const saveF=f=>store.set('brainFacts',f.slice(-200));
+ const FACTVERB=new Set(['like','love','hate','have','own','play','want','need','be','live','go','work','eat','watch','collect','study','speak']);
+ function entity(f,ctx){if(!f.subj)return null;const h=f.subj.head;if(/^(i|me)$/.test(h))return{id:'user',label:'you'};if(/^(he|she|they|him|her)$/.test(h)&&ctx.lastPerson)return ctx.lastPerson;
+  const mem=BRAIN.mem();if(f.owner==='my'&&f.rel){const nm=f.name||mem.people[f.rel]||mem.pets[f.rel];return{id:(nm||('your '+f.rel)).toLowerCase(),label:nm||'your '+f.rel,rel:f.rel,name:nm}}
+  if(f.name)return{id:f.name.toLowerCase(),label:f.name,name:f.name};const known=[...Object.entries(mem.people),...Object.entries(mem.pets)].find(([r,n])=>n.toLowerCase()===h);if(known)return{id:h,label:known[1],rel:known[0],name:known[1]};return null}
+ function learn(f,ctx){const e=entity(f,ctx);if(!e||!f.verb||f.type!=='statement')return null;const mem=BRAIN.mem();let saved=null;
+  if(e.rel&&e.name&&!/^(dog|cat|pet|hamster|fish|bird)$/.test(e.rel)&&mem.people[e.rel]!==e.name){mem.people[e.rel]=e.name;store.set('brainMem',mem);saved=`your ${e.rel} is ${e.name}`}
+  if(e.rel&&e.name&&/^(dog|cat|pet|hamster|fish|bird)$/.test(e.rel)&&mem.pets[e.rel]!==e.name){mem.pets[e.rel]=e.name;store.set('brainMem',mem);saved=`your ${e.rel} is ${e.name}`}
+  const v=f.verb.lemma;const o=f.comp||(f.obj&&f.obj.text.replace(/^(the|my)\s+/i,'').replace(/\bmy\b/g,'your'));if(FACTVERB.has(v)&&o&&e.id!=='user'){const F=facts().filter(x=>!(x.s===e.id&&x.v===v&&x.o===o.toLowerCase()));F.push({s:e.id,label:e.label,v,o:o.toLowerCase(),neg:f.neg,t:Date.now()});saveF(F);saved=(saved?saved+'; ':'')+`${e.label} ${f.neg?'doesn’t ':''}${v==='be'?'is':LEX.posOf(v)?v+'s':v} ${o}`}
+  if(FACTVERB.has(v)&&o&&e.id==='user'&&/^(have|own|play|live|go|study|speak|collect)$/.test(v)){const F=facts().filter(x=>!(x.s==='user'&&x.v===v&&x.o===o.toLowerCase()));F.push({s:'user',label:'you',v,o:o.toLowerCase(),neg:f.neg,t:Date.now()});saveF(F);saved=(saved?saved+'; ':'')+`you ${f.neg?'don’t ':''}${v} ${o}`}
+  return saved}
+ function query(text,ctx){const l=text.toLowerCase().replace(/[?!.]+$/,'').trim();let m;const F=facts();const mem=BRAIN.mem();
+  const ent=w=>{w=w.replace(/^(my|the)\s+/,'');if(/^(i|me)$/.test(w))return'user';const rel=mem.people[w]||mem.pets[w];return(rel||w).toLowerCase()};
+  if(m=l.match(/^what (?:does|do) (.+?) (like|love|hate|have|own|play|want|need|eat|watch|collect|speak|study)$/)){const s=ent(m[1]);const r=F.filter(x=>x.s===s&&(x.v===m[2]||(m[2]==='like'&&x.v==='love')));const who=m[1].replace(/^my /,'your ');return r.length?`${cap(r[0].label==='you'?'you':r[0].label)} ${r.map(x=>`${x.neg?'doesn’t ':''}${x.v}${x.label==='you'||x.neg?'':'s'} ${x.o}`).join(' and ')}.`:`I don’t know what ${who} ${m[2]}s yet. Tell me!`}
+  if(m=l.match(/^(?:does|do) (.+?) (like|love|hate|have|own|play|want|eat) (.+)$/)){const s=ent(m[1]);const o=m[3].replace(/^(a|an|the)\s+/,'');const vv=/^(like|love)$/.test(m[2])?['like','love','enjoy','adore']:[m[2]];const r=F.find(x=>x.s===s&&vv.includes(x.v)&&(x.o.includes(o)||o.includes(x.o)));if(r)return r.neg?`No, ${r.label} doesn’t ${r.v} ${r.o}.`:`Yes! ${cap(r.label)} ${r.v}s ${r.o}.`;return null}
+  if(m=l.match(/^who(?:'s| is) ([a-z]+)$/)){const n=m[1];const rel=Object.entries(mem.people).find(([r,v])=>v.toLowerCase()===n)||Object.entries(mem.pets).find(([r,v])=>v.toLowerCase()===n);if(rel){const extra=F.filter(x=>x.s===n).slice(-2).map(x=>`${x.neg?'doesn’t ':''}${x.v==='be'?'is':x.v+'s'} ${x.o}`);return`${cap(n)} is your ${rel[0]}${extra.length?', who '+extra.join(' and '):''}.`}}
+  if(m=l.match(/^what (?:is|are) ([a-z]+) like$/)){const s=ent(m[1]);const r=F.filter(x=>x.s===s&&x.v==='be');if(r.length)return`${cap(r[0].label)} is ${r.map(x=>x.o).join(', ')}.`}
+  if(/^what do you know about my (\w+)$/.test(l)){const rel=l.match(/my (\w+)$/)[1];const nm=mem.people[rel]||mem.pets[rel];const s=(nm||'your '+rel).toLowerCase();const r=F.filter(x=>x.s===s);return nm||r.length?`Your ${rel}${nm?` is ${nm}`:''}${r.length?(nm?', who ':' ')+r.map(x=>`${x.neg?'doesn’t ':''}${x.v==='be'?'is':x.v+'s'} ${x.o}`).join(', '):''}.`:`You haven’t told me about your ${rel} yet.`}
+  return null}
+ const cap=s=>s?s[0].toUpperCase()+s.slice(1):s;
+ return{parse,tag,sentiment,sarcasm,plausible,restate,learn,query,entity,facts,NEGEVENT,POSEVENT}})();
+
+/* ================= CFG: Nova's sentence grammar (builds replies word by word) =================
+   Rules: alternatives separated by |, tokens by spaces. {SYM} = expand rule, {SYM}? = optional,
+   @fn = live value from context, ~ = join to previous word without a space. */
+const CFG=(()=>{
+ const R={
+  // ---------- small parts ----------
+  INT:'so|really|super|pretty|totally',
+  POS_ADJ:'cool|awesome|great|fun|amazing|exciting|sweet|neat|fantastic|epic',
+  POS_BIG:'amazing|incredible|awesome|fantastic|huge|epic',
+  NEG_ADJ:'tough|rough|hard|frustrating|annoying|stressful|not fun',
+  NEG_BIG:'awful|really rough|really hard|so frustrating|terrible',
+  FEEL_POS:'happy|excited|proud|pumped|thrilled',
+  FEEL_NEG:'upset|frustrated|bummed|stressed|sad',
+  SEEM:'sounds|seems|is',
+  IJ_POS:'yay|whoa|woohoo|ooh|oh wow|nice|no way|yes',
+  IJ_NEG:'oh no|aw|oof|aww|ugh|yikes|ah, man',
+  IJ_NEU:'oh|ooh|hmm|huh|ah|okay',
+  NAMEC:'~, @name',
+  EX:'~!|~.',
+  // ---------- reactions & evaluations ----------
+  REACT_POS:'{IJ_POS}{EX}|{IJ_POS}~, that’s {INT}? {POS_ADJ}~!|that’s {INT}? {POS_BIG}~!',
+  REACT_NEG:'{IJ_NEG}{EX}|{IJ_NEG}~, that’s {INT}? {NEG_ADJ}~.|{IJ_NEG}~, I’m sorry~.',
+  REACT_NEG_S:'{IJ_NEG}~.|{IJ_NEG}~, I’m sorry~.|{IJ_NEG}~!',
+  REACT_POS_S:'{IJ_POS}~!',
+  REACT_NEU:'{IJ_NEU}~,|{IJ_NEU}~!|interesting~!|cool~,',
+  EVAL_NEG:'that {SEEM} {INT}? @feel~.|I imagine that’s {INT}? @feel~.|if that happened to me, {I think I’d|I’d|I’d probably} feel {FEEL_NEG} too~.|that must be {INT}? @feel~.',
+  EVAL_NEG_STATE:'that {SEEM} {INT}? @feel~.|I’m sorry you feel @comp~.|feeling @comp {is|can be} {INT}? @feel~.',
+  EVAL_POS:'that {SEEM} {INT}? @feel~!|that’s {INT}? @feel~!|that would make me {INT}? {FEEL_POS} too~!',
+  EVAL_POS_PAST:'that {SEEM} {INT}? @feel~!|I bet that was {INT}? @feel~!|that must have been {INT}? @feel~!',
+  // ---------- social acts ----------
+  GREET:'{GW}{NAMEC}?{EX} {GFOLLOW}?',
+  GW:'hey|hi|hello|hiya|heyo|hey there|hi there|@timegreet',
+  GFOLLOW:'how {are} you {doing|feeling} {today}?~?|how’s {your} {day|morning|afternoon|evening} {going}?~?|what’s up~?|@callback|good to see you~!|what’s on your mind~?',
+  are:'are',your:'your',going:'going',today:'today',
+  BYE:'{BW}{NAMEC}?{EX} {WISH}?',
+  BW:'bye|see you|see ya|catch you later|talk soon|later',
+  WISH:'have {a} {good|great|awesome|fun} {day|night|one}~!|I’ll {be here|remember what you told me}~.|come back soon~!',
+  a:'a',
+  THANKS:'{YW}{NAMEC}?{EX} {YWADD}?',
+  YW:'you’re welcome|anytime|no problem|happy to help|of course|my pleasure',
+  YWADD:'let me know if you need anything {else}?~.|that’s what I’m here for~!',
+  else:'else',
+  HOWAREYOU:'{MESTATE}~. {ASKBACK}',
+  MESTATE:'I’m {doing}? {INT}? {good|great|well}|my circuits are {humming|buzzing|running smoothly}|I’m {fully charged|wide awake} and {curious|ready to chat}|I’m good~, I learned {some}? new words today',
+  doing:'doing',some:'some',
+  ASKBACK:'how about you~?|what about you~?|how are you {doing|feeling}~?|how’s your day {going}?~?',
+  COMPLIMENT:'{IJ_POS}? thank you{NAMEC}?~! {COMPADD}?|aww~, thanks{NAMEC}?~! {COMPADD}?',
+  COMPADD:'that {totally}? made my {day|circuits glow}~.|you’re {pretty}? {awesome|great|cool} too~!',
+  totally:'totally',pretty:'pretty',
+  INSULT:'{OUCH}~. {ITRY}~.|{OUCH}~. {ITRY}~. {FIXQ}?',
+  OUCH:'ouch|oof|hmm|that wasn’t {very}? nice|that stung {a little}?',
+  very:'very','a little':'a little',
+  ITRY:'I’m {still}? {learning|trying my best}|I’m {only}? a small brain|my circuits are doing their best',
+  still:'still',only:'only',
+  FIXQ:'did I {do|say} something wrong~?|want to teach me something instead~?|how can I do better~?',
+  INSULT_TF:'that {was|is} {rude|not okay|not very nice}~. I {don’t|do not} like being talked to like that~.|that wasn’t kind~. I’m trying my best~, and I’d appreciate {some}? kindness~.',
+  AGREE:'{OKW}{EX} {NEXTQ}?',
+  OKW:'okay|cool|great|sounds good|awesome|got it|perfect',
+  NEXTQ:'what’s next~?|let’s do it~!|anything else~?',
+  DISAGREE:'{DISW}~. {DISQ}?',
+  DISW:'okay~, no worries|fair enough|alright|got it|no problem',
+  DISQ:'what would you {rather}? do~?|want to try something else~?',
+  rather:'rather',
+  BORED:'{IJ_NEG}? {SUGGEST}~?|{SUGGEST}~?',
+  SUGGEST:'how about {playing|trying} @game|want to play @game|we could {play|try} @game|want me to tell you a joke|want to draw something in Sketch',
+  GAME:'@game is {INT}? {fun|good|addicting}~! have you {tried|played} @game2~?|ooh~, I {like|love} @game~. {what’s your favorite}? game~?',
+  'what’s your favorite':'what’s your favorite',
+  MUSIC:'{want me to|I could} play “@song”~?|ooh~, music~! want to hear “@song”~?',
+  FOOD:'@favfood|{mmm|ooh}~, food~! what’s your favorite~?|I run on electricity~, but @randfood {sounds}? {INT}? {good|tasty}~.',
+  sounds:'sounds',
+  UNKNOWNQ:'I {don’t|do not} know {that|the answer} yet~. {LOOKUP}|{hmm~,}? I’m not sure~. {LOOKUP}|good question~! I {don’t|do not} know {that}? yet~. {LOOKUP}',
+  hmm:'hmm',that:'that',
+  LOOKUP:'want to {look it up|search for it} in Voyager~?|you could {look it up|search for it} in Voyager~.|maybe Voyager knows~!',
+  NOTKNOW:'I {don’t|do not} know {that|those} words yet~. {TEACHME}|that’s new to me~. {TEACHME}',
+  TEACHME:'you can teach me with “when I say … you say …”~.|{teach|show} me in the 🧠 Brain panel~!',
+  UNCLEAR:'I didn’t {quite}? get that~. {can you}? say it another way~?|hmm~, can you {say|explain} that another way~?',
+  quite:'quite','can you':'can you',
+  SARC:'{oh|ha|hmm}~, I can tell you’re {totally|super|sooo} {thrilled|excited|stoked} about @thing 🙄 {SARCQ}|{oh}? yeah~, that sounds like a {blast|ton of fun} 😂 {SARCQ}|I’m sensing a {little|liiittle|tiny bit of} sarcasm 😄 {SARCQ}',
+  oh:'oh',
+  SARCQ:'{want|need} {some}? help with {it|that}~?|what’s the worst part~?|rough @thing~?',
+  SARCASK:'wait~, is that sarcasm~? 😄 do you {actually|really} like @thing~?',
+  PLAY:'okay~, you’re @aplay~! {PLAYQ}|ooh~, @play mode activated~! 😄 {PLAYQ}',
+  PLAYQ:'what’s your name~, {mighty|brave|great} @play~?|what do you do first~?|where are we going~?',
+  ABOUTME_POS:'{aww}? thank you~! 😊|that’s {INT}? nice of you to say~!',
+  aww:'aww',
+  ABOUTME_NEU:'{haha}? maybe~! why do you say that~?|interesting~! what makes you think that~?',
+  haha:'haha',
+  REMEMBER:'I’ll {remember|keep in mind} that @fact~.',
+  FEELGOOD:'{REACT_POS} {what happened|tell me everything|what’s the good news}~?',
+  FEELBAD:'{REACT_NEG} {want to talk about it|what happened|is there anything I can do}~?',
+  JOKEINTRO:'{here’s one|okay~, here goes|ooh~, I’ve got one|get ready}~!',
+  LAUGHOFF:'{haha|hahaha|lol} 😆 {that’s {very|so|super} funny|nice try}~, but {that’s not possible|@why}~!|{haha|lol}~, {I don’t think so|nice try} 😂 @why~!',
+  CALLOUT:'that’s not true~. @Why~.|{nope|no}~, that’s not true~. @Why~.',
+  CONFIRM:'{got it|okay|ah~, okay|that makes sense}~! {thanks for clearing that up}?~.',
+  WELCOME:'{oh}? {hey|hi|hello}~, @name~! {welcome back|good to see you again|I remember you}~! {GFOLLOW}?',
+  MEET:'{GW}~, @name~! {nice to meet you|great to meet you|I’ll remember your name}~.',
+  CREATOR_YES:'{you did|yep~, you did|that’s right}~! {you designed me|you’re the one who designed me}~, and Claude wrote my code~. {thanks for {making|creating} me|I’m {really}? glad you made me}~, @name~! 😊',
+  CREATOR_ASK:'{wait~, are you Cooper|are you Cooper}~? 😄 Cooper designed me~, and Claude wrote my code~.',
+  CREATOR_DOUBT:'{hmm|wait} 😄 I thought Cooper {made|designed} me~, with Claude writing my code~!',
+  CONFUSED:'{sorry|oops|my bad}~! {did that not make sense|I think I got {a little}? confused}~? {can you}? {tell me|say} {it|that} {another way|again}~?',
+  STILLTHERE:'{hmm|hello}~? {are you still there|you okay}~? 😄',
+  EXCITED:'{haha|whoa}~! {what’s got you so excited|what happened}~?',
+  really:'really',
+  // one-word replies
+  ONE_NOUN:'@W~? what about @it~?|@W~! {did you|do you} want to {talk|tell me} about @it~?|ooh~, @w~! tell me more~.|@W~? what made you think of @it~?',
+  ONE_ADJ:'@W~? who’s @w~?|@W~? what’s @w~?|why @w~?',
+  ONE_VERB:'@W what~? 😄|you want to @w~? let’s do it~!|@W~? right now~?',
+  ONE_OTHER:'@W~? 😄 tell me more~!|@W~! what’s on your mind~?',
+ };
+ const RX={};Object.entries(R).forEach(([k,v])=>RX[k]=split(v));
+ function split(v){const out=[];let d=0,cur='';for(const ch of v){if(ch==='{')d++;if(ch==='}')d--;if(ch==='|'&&d===0){out.push(cur.trim());cur=''}else cur+=ch}out.push(cur.trim());return out}
+ function tokenize(s){const toks=[];let i=0,glue=false;while(i<s.length){const ch=s[i];if(/\s/.test(ch)){glue=false;i++;continue}if(ch==='~'){glue=true;i++;continue}
+   if(ch==='{'){let d=0,j=i;for(;j<s.length;j++){if(s[j]==='{')d++;if(s[j]==='}'){d--;if(d===0)break}}const inner=s.slice(i+1,j);let opt=false;j++;if(s[j]==='?'){opt=true;j++}toks.push({k:'nt',v:inner,opt,glue});glue=true;i=j;
+    // a brace group directly followed by more text (no space) keeps gluing
+    if(j<s.length&&/\s/.test(s[j]))glue=false;continue}
+   if(ch==='@'){let j=i+1;while(j<s.length&&/\w/.test(s[j]))j++;toks.push({k:'var',v:s.slice(i+1,j),glue});glue=false;i=j;if(j<s.length&&!/\s/.test(s[j]))glue=true;continue}
+   let j=i;while(j<s.length&&!/[\s{@~]/.test(s[j]))j++;toks.push({k:'w',v:s.slice(i,j),glue});glue=j<s.length&&!/\s/.test(s[j]);i=j}
+  return toks}
+ const recent=[];const lastAlt={};
+ function expandAlt(alt,ctx,depth){const out=[];for(const t of tokenize(alt)){let pieces=[];
+   if(t.k==='w')pieces=[{t:t.v}];
+   else if(t.k==='var'){const v=ctx[t.v];const s=typeof v==='function'?v():(v||'');if(!s.trim())continue;pieces=expandAlt(s,ctx,depth+1)}
+   else{if(t.opt&&Math.random()<.45)continue;pieces=RX[t.v]?expandSym(t.v,ctx,depth+1):expandAlt(pick(split(t.v)),ctx,depth+1)}
+   if(pieces.length&&t.glue)pieces[0]={...pieces[0],glue:true};out.push(...pieces)}return out}
+ function expandSym(sym,ctx,depth=0){const alts=RX[sym];if(!alts||depth>14)return[];let idx;let n=0;do{idx=Math.floor(Math.random()*alts.length);n++}while(alts.length>1&&idx===lastAlt[sym]&&n<5);lastAlt[sym]=idx;return expandAlt(alts[idx],ctx,depth)}
+ function join(p){let s='';for(const x of p){if(!x.t)continue;if(!s||x.glue||/^[,.!?:;]/.test(x.t))s+=x.t;else s+=' '+x.t}return s}
+ function expand(sym,ctx={}){return join(RX[sym]?expandSym(sym,Object.assign(defaults(),ctx)):expandAlt(sym,Object.assign(defaults(),ctx),0))}
+ function finish(s){s=s.replace(/\s+([,.!?])/g,'$1').replace(/\s+/g,' ').trim();s=s.replace(/\b(a|an) ([A-Za-z]\w*)/gi,(m,a,w)=>{const need=GRAMMAR.anWord(w)?'an':'a';return(a[0]==='A'?need[0].toUpperCase()+need.slice(1):need)+' '+w});
+  s=s.replace(/(^|[.!?]\s+)([a-z])/g,(m,p,c)=>p+c.toUpperCase()).replace(/(^|[.!?]\s+)(\p{Extended_Pictographic}\s*)([a-z])/gu,(m,p,e,c)=>p+e+c.toUpperCase());s=s.replace(/~/g,'').replace(/,\s*([.!?])/g,'$1').replace(/([.!?])\1+/g,'$1').replace(/\bi\b/g,'I');if(!/[.!?…]$|\p{Extended_Pictographic}$/u.test(s))s+='.';return s}
+ function say(sym,ctx={}){const c=Object.assign(defaults(),ctx);let s='';for(let i=0;i<6;i++){s=finish(join(expandSym(sym,c)));if(!recent.includes(s))break}recent.push(s);if(recent.length>30)recent.shift();return s}
+ function defaults(){const mem=BRAIN.mem();const h=new Date().getHours();const games=OS.installed.filter(i=>APPS[i]&&APPS[i].cat==='Games').map(i=>APPS[i].name);const allGames=games.length?games:['Star Crew','Snake','2048'];
+  const g1=pick(allGames),g2=pick(allGames.filter(x=>x!==g1).concat(allGames.length<2?['Star Crew']:[]));
+  return{name:mem.name||'',timegreet:h<12?'good morning':h<17?'good afternoon':'good evening',game:g1,game2:g2,song:pick(SONGS).name,
+   callback:mem.likes.length?()=>{const l=pick(mem.likes);return`been doing anything with ${l} lately?`}:'',
+   favfood:mem.fav.food?`maybe some ${mem.fav.food}~? I know it’s your favorite 🍽`:'',randfood:pick(['pizza','tacos','pancakes','ice cream'])}}
+ return{say,expand,R,finish}})();
+
+/* ================= GEN: Nova writes its own sentences (step 6) ================= */
+const GEN=(()=>{
+ const cap=s=>s?s[0].toUpperCase()+s.slice(1):s;
+ const SYN={great:['great','awesome','amazing','so cool','fantastic','really cool'],sorry:['I’m sorry','Oh no','Aw, man','That’s rough','Oof'],wow:['Whoa','Wow','No way','Ooh','Nice'],hmm:['Hmm','Oh','Interesting','Ooh','Huh']};
+ const pick2=a=>a[Math.floor(Math.random()*a.length)];
+ const isPlural=w=>{w=(w||'').toLowerCase();if(LEX.lemma(w).form.includes('plural'))return true;return/[^s]s$/.test(w)&&LEX.known(w.slice(0,-1))&&!LEX.POS.get(w)?.has('adjective')};
+ const plural=w=>isPlural(w)?w:LEX.plural(w);
+ const article=w=>(GRAMMAR.anWord(w)?'an ':'a ')+w;
+ // person of a subject phrase after we flip it to Nova's point of view
+ const person=s=>{const l=s.toLowerCase();if(/^(i)$/.test(l))return'1s';if(/^(you|we|they)$/.test(l)||/\band\b/.test(l))return l==='you'?'2':'3p';if(/^(he|she|it)$/.test(l))return'3s';const last=l.split(' ').pop();return isPlural(last)&&!/^(his|her|your)$/.test(last)?'3p':'3s'};
+ const s3=v=>/(s|sh|ch|x|z|o)$/.test(v)?v+'es':/[^aeiou]y$/.test(v)?v.slice(0,-1)+'ies':v+'s';
+ function verb(lemma,p,tense){if(lemma==='be')return{present:{'1s':'am','2':'are','3s':'is','3p':'are'},past:{'1s':'was','2':'were','3s':'was','3p':'were'},future:{'1s':'will be','2':'will be','3s':'will be','3p':'will be'}}[tense][p];
+  if(tense==='past')return LEX.past(lemma).past;if(tense==='future')return'will '+lemma;if(p==='3s')return lemma==='have'?'has':lemma==='do'?'does':lemma==='go'?'goes':s3(lemma);return lemma}
+ const doAux=(p,tense)=>tense==='past'?'did':tense==='future'?'will':p==='3s'?'does':'do';
+ // flip a phrase to Nova's point of view (my → your) and fix names
+ function flip(t){if(!t)return t;const mem=BRAIN.mem();const NM=new Set([mem.name,...Object.values(mem.people||{}),...Object.values(mem.pets||{})].filter(Boolean).map(x=>x.toLowerCase()));
+  return t.replace(/[A-Za-z']+/g,w=>{const l=w.toLowerCase();const m={i:'you',me:'you',my:'your',mine:'yours',myself:'yourself',we:'you',us:'you',our:'your'}[l];return m||(NM.has(l)?cap(l):w)})}
+ const pron=(ent,subjText)=>{if(!ent){const s=(subjText||'').toLowerCase();return/^(i)$/.test(s)?'you':/^(she|he|they)$/.test(s)?s:'it'}if(ent.id==='user')return'you';const r=ent.rel||'';return/sister|mom|mother|grandma|aunt|girl|daughter/.test(r)?'she':/brother|dad|father|grandpa|uncle|boy|son/.test(r)?'he':/dog|cat|pet|hamster|fish|bird|bunny|rabbit|turtle/.test(r)?'they':'they'};
+ const objPron=(o)=>!o?'it':isPlural(o.head)?'them':'it';
+ const posPron=p=>({you:'your',she:'her',he:'his',they:'their',it:'its'}[p]||'their');
+ // emotions Nova imagines for an event (simulation-style empathy)
+ const FEEL={rain:'gloomy',snow:'exciting',move:'sad',away:'sad',break:'frustrating',lose:'upsetting',fail:'disappointing',die:'really sad',hurt:'painful',crash:'scary',forget:'annoying',miss:'disappointing',fight:'stressful',argue:'stressful',yell:'upsetting',cry:'hard',win:'exciting',pass:'such a relief',beat:'awesome',get:'exciting',make:'cool',finish:'satisfying',learn:'cool',visit:'fun',buy:'exciting',build:'awesome',like:'sweet',love:'so sweet',enjoy:'great',adore:'adorable',puppy:'so exciting',kitten:'so exciting',find:'lucky',score:'awesome',sick:'rough',tired:'exhausting',bored:'pretty dull',sad:'hard',scared:'scary',nervous:'nerve-racking',stressed:'stressful',lonely:'lonely',test:'stressful',exam:'stressful',homework:'annoying',birthday:'exciting',vacation:'exciting',party:'fun'};
+ function imagine(f,mood){const keys=[f.verb&&f.verb.lemma,f.comp,f.obj&&f.obj.head,...(f.tokens||[]).map(t=>t.l)].filter(Boolean);if(f.verb&&f.verb.lemma==='be'&&!f.comp)return null;for(const k of keys){if(/^(lazy|silly|cute|funny|weird)$/.test(k))return null;const b=LEX.lemma(k).lemma;if(FEEL[k])return FEEL[k];if(FEEL[b])return FEEL[b]}return mood<0?'hard':mood>0?'exciting':null}
+ // statement about what the user said, in Nova's words
+ function acknowledge(f,ent){if(!f.subj||!f.verb)return null;let subj=flip(f.subj.text).replace(/^(and|so|but|well)\s+/i,'');if(ent&&ent.name&&ent.rel&&!subj.toLowerCase().includes(ent.name.toLowerCase()))subj=subj;const p=person(subj);
+  if(f.verb.prog&&!f.neg){const rest=f.obj?flip(f.obj.text):'';const pl=f.place?flip(f.place):'';return cap(`${subj} ${verb('be',p,f.tense==='past'?'past':'present')} ${f.verb.word.toLowerCase()}${rest?' '+rest:''}${pl?' '+pl:''}${f.time?' '+f.time:''}`).replace(/\s+/g,' ')}
+  const v=f.neg?(f.verb.lemma==='be'?verb('be',p,f.tense)+' not':`${doAux(p,f.tense)==='will'?'will not':doAux(p,f.tense)+'n’t'} ${f.verb.lemma}`):verb(f.verb.lemma,p,f.tense);
+  const rest=f.comp?flip(f.comp):f.obj?flip(f.obj.text):'';const extra=[f.place&&!rest.toLowerCase().includes(f.place.toLowerCase().split(' ').pop())?flip(f.place):'',f.time&&!rest.toLowerCase().includes(f.time.toLowerCase())?f.time:''].filter(Boolean).join(' ');return cap(`${subj} ${v}${rest?' '+rest:''}${extra?' '+extra:''}`).replace(/\s+/g,' ')}
+ // build a follow-up question with proper grammar (do-support, inversion, tense)
+ function question(f,ent,mood){if(!f.verb)return null;const P=pron(ent,f.subj&&f.subj.text);const p=P==='you'?'2':P==='they'?'3p':'3s';const v=f.verb.lemma;const op=f.obj?objPron(f.obj):'';const aux=doAux(p,f.tense);const nm=ent&&ent.name&&ent.id!=='user'?ent.name:null;const who=nm||P;const whoP=who===P?P:nm;
+  const opts=[];const be=x=>verb('be',x===P?p:'3s',f.tense);
+  if(v!=='be'&&f.comp){const pp=LEX.past(v).pp;opts.push(`How long ${p==='3s'?'has':'have'} ${whoP} ${pp} ${f.comp}?`);if(mood<0)opts.push(CFG.say('FEELBAD').split(/(?<=[.!])\s/).pop())}
+  else if(v==='be'&&f.comp){opts.push(`Why ${be(whoP)} ${whoP} so ${f.comp}?`,`${p==='3s'?'Has':'Have'} ${whoP} always been ${f.comp}?`,`What makes ${whoP==='you'?'you':nm||P} ${f.comp}?`);}
+  else if(v==='be'&&!f.comp){if(f.obj&&whoP!=='you'&&whoP!=='it')opts.push(`What’s ${whoP} like?`,`How long have you known ${nm||(P==='she'?'her':P==='he'?'him':'them')}?`);else if(f.verb.prog){}else opts.push(`Tell me more about ${f.obj?objPron(f.obj):'that'}.`)}
+  else if(/^(like|love|enjoy|adore)$/.test(v)&&f.obj){opts.push(`What ${aux} ${whoP} ${v} most about ${op}?`,`How long ${p==='3s'?'has':'have'} ${whoP} ${v==='like'?'liked':v==='love'?'loved':v+'ed'} ${op}?`,`Does ${whoP==='you'?'anyone else in your family':'anyone else'} ${v} ${plural(f.obj.head)} too?`.replace('Does you','Do you'))}
+  else if(f.tense==='past'){if(mood<0)opts.push(`How did ${whoP} ${v} ${op}?`.replace(/ it\?$/,f.obj?' it?':'?'),`Is ${whoP==='you'?'everything':P==='they'?'everyone':P} okay now?`.replace('Is everyone','Is everyone').replace(/^Is (she|he|they) okay/,'Is $1 okay').replace('Is they','Are they'));else opts.push(`How was it?`,`What was the best part?`,`${f.place?'Who':'Where'} did ${whoP} ${v} ${f.obj?op:''}${f.place?' with':''}?`.replace(/\s+\?/,'?').replace(/ with\?$/,' with?'));if(!f.time)opts.push(`When did that happen?`)}
+  else if(f.tense==='future'||(f.time&&/tomorrow|next|tonight|later|soon|on (mon|tue|wed|thu|fri|sat|sun)/i.test(f.time))){opts.push(mood<-.3?`Are you nervous about ${op||'it'}?`:`What are you most excited about?`,`What time is ${op==='it'&&f.obj?'your '+flip(f.obj.bare||f.obj.text).replace(/^your\s+/i,''):'it'}?`)}
+  else{if(f.obj)opts.push(`Why ${aux} ${whoP} ${v} ${op}?`,`How often ${aux} ${whoP} ${v} ${op}?`);else if(f.verb.prog&&whoP!=='it')opts.push(`Aww, what else ${be(whoP)} ${whoP} doing?`.replace('be(whoP)',''),`${f.place?'Is it comfy':'Where'}${f.place?'?':` ${be(whoP)} ${whoP} ${f.verb.word.toLowerCase()}?`}`);else opts.push(`Why ${aux} ${whoP} ${v}?`)}
+  if(mood<0&&f.comp&&/sick|tired|sad|bored|lonely|scared|nervous|stressed|hurt/.test(f.comp))opts.push(`Is there anything that would help you feel better?`,`Do you want to talk about it?`);
+  return opts.length?pick2(opts).replace(/\s+/g,' ').replace(/\bdo you (\w+) (it|them)\?$/,'do you $1 $2?'):null}
+ function reaction(mood,f){return CFG.say(mood<-.15?'REACT_NEG':mood>.15?'REACT_POS':'REACT_NEU')}
+ function compose(parts){const out=[];parts.filter(Boolean).forEach(p=>{let s=p.trim();if(!s)return;if(out.length&&/,$/.test(out[out.length-1])){out[out.length-1]+=' '+s[0].toLowerCase()+s.slice(1);return}out.push(cap(s))});return out.map(s=>/[.!?,…]$|\p{Extended_Pictographic}$/u.test(s)?s:s+'.').join(' ').replace(/,\./g,',').replace(/\s+/g,' ').trim()}
+ // full reply from parts
+ function reply(f,ent,mood,opt={}){const parts=[];const ack=acknowledge(f,ent);const feel=imagine(f,mood);const focus=opt.focus||(Math.random()<.5?'feel':'ask');const r=feel&&focus!=='ask'&&Math.abs(mood)>.15?CFG.say(mood<0?'REACT_NEG_S':'REACT_POS_S'):reaction(mood,f);const q=question(f,ent,mood);const used=[];
+  const restate=s=>s.replace(/\.$/,'')+(mood>.15?'!':'?');
+  if(mood<-.15){parts.push(r);if(ack&&(focus==='ask'||Math.random()<.5)){parts.push(restate(ack));used.push('restate')}if(feel&&focus!=='ask'){parts.push(CFG.say(f.comp&&f.verb&&f.verb.lemma!=='be'||f.comp&&/^(i|you)$/i.test(f.subj?.head||'')?'EVAL_NEG_STATE':'EVAL_NEG',{feel,comp:f.comp}));used.push('imagined feeling')}if(q&&(focus!=='feel'||Math.random()<.7)){parts.push(q);used.push('question')}}
+  else if(mood>.15){parts.push(r);if(ack&&focus!=='feel'){parts.push(restate(ack));used.push('restate')}if(feel&&focus!=='ask'){parts.push(CFG.say(f.tense==='past'?'EVAL_POS_PAST':'EVAL_POS',{feel}));used.push('imagined feeling')}if(q){parts.push(q);used.push('question')}}
+  else{if(ack){const rr=r.replace(/[.!,?]+$/,'');parts.push(`${rr}, ${/^(I|[A-Z][a-z]+(?= is| was| loves| likes| has))\b/.test(ack)&&!/^(Your|You|My|The|A|An|It|This|That|They|We|He|She)\b/.test(ack)?ack:ack.charAt(0).toLowerCase()+ack.slice(1)}`.replace(/\.$/,'')+'?');used.push('restate')}else parts.push(r);if(q){parts.push(q);used.push('question')}}
+  return{text:compose(parts),used:['reaction',...used]}}
+ // one-word messages
+ function oneWord(w){const l=w.toLowerCase().replace(/[^a-z']/g,'');if(!l)return null;const ps=LEX.posOf(l);
+  if(!LEX.known(l)){const s=LEX.suggest(l,1);return s.length?`“${w}”? Did you mean “${s[0]}”?`:CFG.say('NOTKNOW')}
+  const c={W:cap(l),w:l,it:isPlural(l)?'them':'it'};
+  if(ps.some(p=>/noun/.test(p)))return CFG.say('ONE_NOUN',c);if(ps.some(p=>/adjective/.test(p)))return CFG.say('ONE_ADJ',c);if(ps.some(p=>/verb/.test(p)))return CFG.say('ONE_VERB',c);return CFG.say('ONE_OTHER',c)}
+ return{reply,acknowledge,question,reaction,compose,verb,plural,isPlural,article,flip,oneWord,imagine}})();
+
+/* ================= THINK: Nova's visible thinking loop ================= */
+const THINK=(()=>{
+ const CTX={moods:[],lastPerson:null,lastThing:null,lastStrategy:null,pending:null,repeats:{},deliberate:0};
+ const trust=v=>{if(v===undefined)return store.get('novaTrust',100);store.set('novaTrust',clamp(Math.round(v),0,100))};
+ const TF=()=>!!OS.setting('trueFeelings');
+ const cap=s=>s?s[0].toUpperCase()+s.slice(1):s;
+ const recentMood=()=>CTX.moods.length?CTX.moods.slice(-3).reduce((a,b)=>a+b,0)/Math.min(3,CTX.moods.length):0;
+ const userName=()=>BRAIN.mem().name||'you';
+ const moodWord=v=>v>.5?'happy':v>.15?'positive':v<-.5?'upset':v<-.15?'a bit down':'neutral';
+ // tone-fit table for predicting how the user will react
+ const FIT={warm:[2,.5,.5],excited:[-2,1,2],curious:[.5,1.5,1],funny:[-.8,1,1],blunt:[-2,-.5,-1],neutral:[0,.6,.3],helpful:[1,1.2,.8]};
+ const predict=(tone,m)=>{const f=FIT[tone]||FIT.neutral;let s=m<-.25?f[0]:m>.25?f[2]:f[1];if(tone==='funny'&&m<-.6)s-=1;return s};
+ const REACT={warm:'feels supported',excited:'shares the excitement',curious:'gets to tell more',funny:'might laugh',blunt:'might feel hurt',neutral:'gets an okay answer',helpful:'gets real help'};
+ const BAD={warm:'might feel smothered',excited:'might feel I didn’t listen',curious:'might feel interrogated',funny:'might feel brushed off',blunt:'might feel hurt',neutral:'might feel ignored',helpful:'might not need help'};
+ function choose(cands,m,th){if(!cands.length)return null;cands.forEach(c=>{c.react=predict(c.tone,m);c.score=c.rel+c.react-(c.strategy===CTX.lastStrategy?.4:0)});cands.sort((a,b)=>b.score-a.score);
+  if(cands.length>1)th.push('🔮 Predicting reactions: '+cands.slice(0,3).map(c=>`“${c.label}” → ${userName()} ${c.react>=.5?REACT[c.tone]:BAD[c.tone]} (${c.score>0?'+':''}${c.score.toFixed(1)})`).join('; '));
+  const best=cands[0];if(cands.some(c=>c.tone==='blunt')&&best.tone!=='blunt')th.push('🛑 My first idea sounded harsh. Choosing a kinder reply.');th.push(`✅ Chose “${best.label}”.`);CTX.lastStrategy=best.strategy;return best}
+ async function wiki(term){if(!navigator.onLine)return null;try{const ctl=new AbortController();setTimeout(()=>ctl.abort(),6000);const r=await fetch(`https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(term.replace(/\s+/g,'_'))}`,{signal:ctl.signal});if(!r.ok)return null;const j=await r.json();if(!j.extract||j.type==='disambiguation')return null;const s=j.extract.split(/(?<=\.)\s+/).slice(0,2).join(' ');return s}catch(e){return null}}
+ function likeAnswer(x0){const x=LEX.lemma(x0).lemma;const ch=LEX.isaChain(x);const mem=BRAIN.mem();const shared=mem.likes.some(l=>l.includes(x)||x.includes(l));const top=ch.at(-1);
+  if(ch.includes('food')||ch.includes('fruit')||ch.includes('drink'))return`I can’t eat, but ${x} sounds tasty!${shared?' And I know you like it too 😋':''}`;
+  if(ch.includes('animal'))return`Yes! ${cap(GEN.plural(x))} are awesome.${shared?' I remember you like them too!':''}`;
+  if(/robot|space|star|planet|rocket|game|music|song|book|math|science|word|dictionary|grammar|emoji|coding|code|computer/.test(x))return CFG.finish(`I ${pick(['love','really like','am a big fan of'])} ${x0}! ${pick(['it’s one of my favorite things','beep boop, yes 🤖','that’s kind of my whole thing'])}.`);
+  return`I think ${x0} ${/s$/.test(x0)?'are':'is'} pretty cool!${shared?' I remember you like it too.':''} Why do you like it?`}
+ async function run(q0){const t0=performance.now();const th=[];const raw=q0.trim();const done=(text,extra)=>({text:typeof text==='string'?GRAMMAR.polish(text):text,thoughts:th,ms:Math.max(1,Math.round(performance.now()-t0)),...extra});
+  if(!raw)return done('…?');
+  // special direct requests
+  const g=GRAMMAR.answer(raw);if(g){th.push('📝 You asked me to check writing, so I ran my grammar and spelling rules.');BRAIN.setFixes([]);return done(g)}
+  const gs=LEX.graphemes(raw);if(gs.length<=4&&gs.every(x=>EMO.isEmo(x))){const v=EMO.valence(raw);th.push(`😀 Emoji-only message. Feeling score ${v.toFixed(1)}.`);CTX.moods.push(v/2);BRAIN.setFixes([]);return done(EMO.react(raw))}
+  if(/^[?¿!¡.…,\s]+$/.test(raw)){const k=raw.replace(/\s/g,'');BRAIN.setFixes([]);if(/^\?+[!?]*$|^¿/.test(k)){th.push('❓ Just question marks. I think my last reply confused you.');return done(CFG.say('CONFUSED'))}if(/^(\.\.\.+|…)$/.test(k)){th.push('… Just dots. Checking if you’re still there.');return done(CFG.say('STILLTHERE'))}if(/^!+$/.test(k)){th.push('❗ Just exclamation marks. Sounds like excitement!');return done(CFG.say('EXCITED'))}}
+  if(/^(when|if) i say/i.test(raw)){th.push('🧠 You’re teaching me a new reply. Saving it.');BRAIN.setFixes([]);return done(BRAIN.memory(raw))}
+  if(/^(spell ?check|check (my )?spelling|fix (my )?spelling|is .+ a (real )?word\??$)/i.test(raw)){th.push('🔤 Spelling question. Checking my 130,000-word list.');BRAIN.setFixes([]);return done(await LEX.answer(raw))}
+  // 1 read
+  const n=LEX.normalize(raw);BRAIN.setFixes(n.fixes);const q=n.text;th.push(n.fixes.length?`📥 Read it as: “${q}” (fixed ${n.fixes.map(f=>f[0]+'→'+f[1]).join(', ')})`:`📥 Read: “${q}”`);
+  const W=BRAIN.tok(q);
+  // 2 pending checks (typo ages / name change)
+  if(CTX.pending){const p=CTX.pending;CTX.pending=null;if(/^(yes|yeah|yep|yup|correct|right|i did|oops|ya)\b/i.test(q)){th.push('👍 You confirmed it was a typo.');return done(p.kind==='name'?(()=>{const m=BRAIN.mem();m.name=cap(p.newName);store.set('brainMem',m);return`Okay! I’ll call you ${m.name} now.`})():CFG.say('CONFIRM'))}
+   if(/^(no|nope|nah|not)\b/i.test(q)||/\b(really|actually|for real|i said)\b/i.test(q)){if(p.kind==='name'){th.push('🤔 Keeping the name I already know.');return done(`Okay, I’ll keep calling you ${BRAIN.mem().name}.`)}th.push('🚩 You insisted on something impossible, so it was on purpose.');CTX.deliberate++;return done(impossibleReply(p,true,th))}}
+  // 3 apology
+  if(/\b(sorry|my bad|i apologi[sz]e|i was (just )?(joking|kidding)|jk|just kidding|forgive me)\b/i.test(q)&&(CTX.deliberate>0||trust()<100)){const before=trust();trust(Math.max(before,85)+10);CTX.deliberate=0;CTX.repeats={};th.push(`🤝 That’s an apology. Trust ${before} → ${trust()}.`);return done(TF()?CFG.finish('apology accepted 🙂 '+pick(['thanks for being honest','I appreciate that','we’re good'])+'.'):CFG.say('DISW')+' 😄')}
+  // 4 understand
+  const f=UND.parse(q);th.push(`🧩 Understood: ${f.type}${f.subj?`, who: “${f.subj.text}”`:''}${f.verb?`, action: “${f.verb.lemma}” (${f.tense}${f.neg?', negative':''})`:''}${f.obj?`, what: “${f.obj.text}”`:''}${f.comp?`, describing: “${f.comp}”`:''}${f.time?`, when: “${f.time}”`:''}${f.place?`, where: “${f.place}”`:''}`);
+  let sen=UND.sentiment(q,{recentMood:recentMood()});const sar=UND.sarcasm(q,{recentMood:recentMood()});
+  if(sar.p>=.6){th.push(`🙃 Sarcasm likely (${Math.round(sar.p*100)}%): ${sar.why.join(', ')}. Flipping the meaning.`);sen={v:-Math.max(.4,Math.abs(sen.v)),hits:sen.hits}}else if(sar.p>=.35)th.push(`🤨 Maybe sarcasm (${Math.round(sar.p*100)}%): ${sar.why.join(', ')}.`);
+  th.push(`💗 Mood of the message: ${moodWord(sen.v)} (${sen.v.toFixed(2)})${sen.hits.length?` from “${sen.hits.slice(0,3).join('”, “')}”`:''}.`);const rm=recentMood();CTX.moods.push(sen.v);if(CTX.moods.length>10)CTX.moods.shift();const m=Math.abs(sen.v)>=.3?sen.v:(sen.v*2+rm)/3;
+  // 5 plausibility
+  const pl=UND.plausible(q,f);if(pl.playful)th.push('🎭 Sounds like pretend play or a joke. Playing along.');
+  if(!pl.ok){const k=pl.key;CTX.repeats[k]=(CTX.repeats[k]||0)+1;const cnt=CTX.repeats[k];th.push(`🔎 Plausibility check: ${pl.why}${cnt>1?` (said ${cnt} times)`:''}.`);
+   if(pl.kind==='contradiction'){CTX.pending={kind:'name',newName:pl.newName};return done(`Wait, I thought your name was ${BRAIN.mem().name}? Should I call you ${cap(pl.newName)} now?`)}
+   if(pl.kind==='mistake'){if(cnt>=3){CTX.deliberate++;th.push('🚩 Same claim three times after I corrected it, so it’s on purpose.');if(TF()){trust(trust()-10);return done(`I already told you: ${pl.why}. I think you’re testing me. 🙄`)}return done(`Haha, you keep saying that 😄 but ${pl.why}!`)}th.push('🙂 Probably an honest mistake. Correcting politely.');return done(`Actually, ${pl.why}${/[\p{L}\p{N})]$/u.test(pl.why)?'!':''}`)}
+   if(pl.kind==='age'&&pl.sug&&cnt===1){CTX.pending=pl;th.push(`⌨️ Could be a typo. Asking first.`);return done(`Did you mean ${pl.sug}? ${pl.value<4?`A ${pl.value}-year-old can’t type yet 😄`:'That would make you older than anyone ever!'}`)}
+   CTX.deliberate++;return done(impossibleReply(pl,cnt>1,th))}
+  // introductions: "it's me, cooper" / "this is cooper" / "i'm cooper"
+  {const im=q.toLowerCase().replace(/[.!?]+$/,'').match(/^(?:hey|hi|hello)?[, ]*(?:it'?s me|its me|this is|it'?s|i'?m|im|i am)[, ]+([a-z][a-z'-]{1,20})(?: here)?$/);
+   if(im&&!LEX.POS.has(im[1])&&!/(ing|ed|ful|ous|y)$/.test(im[1])&&!/^(back|home|here|fine|good|ok|okay|sorry|ready|done|bored|tired|hungry|sad|happy)$/.test(im[1])){const mem=BRAIN.mem();const nm=cap(im[1]);
+    if(!mem.name){mem.name=nm;store.set('brainMem',mem);th.push(`👋 You introduced yourself. Saved your name: ${nm}.`);return done(CFG.say('MEET',{name:nm}))}
+    if(mem.name.toLowerCase()===im[1]){th.push(`👋 You said who you are. That matches the name I remember (${mem.name}).`);return done(CFG.say('WELCOME',{name:mem.name}))}
+    CTX.pending={kind:'name',newName:im[1]};th.push(`🤔 You said you’re ${nm}, but I remember ${mem.name}.`);return done(`Wait, I thought you were ${mem.name}? Should I call you ${nm} now?`)}}
+  // 6 memory statements
+  const mr=BRAIN.memory(q);if(mr){th.push('💾 Saved something to memory.');return done(mr)}
+  // 7 knowledge
+  let ans=SELF.answer(q);if(ans){th.push('🪞 Question about me or this phone. Checking live info.');return done(ans)}
+  ans=UND.query(q,CTX);if(ans){th.push('🗂 Looked through facts you told me.');return done(ans)}
+  const lm=BRAIN.learnedMatch(q);if(lm&&lm.score>=.75){th.push(`🧠 You taught me this one (match ${Math.round(lm.score*100)}%).`);return done(lm.a)}
+  ans=LEX.answer(q);if(ans){th.push('📖 Word question. Checking my dictionary.');return done(await ans)}
+  let x;if(x=q.toLowerCase().replace(/[?!.]+$/,'').match(/^(?:do you like|do you love|what do you think (?:about|of)) (?:the |a |an )?(.+)$/)){th.push('💭 You asked my opinion. Checking what I know about it.');return done(likeAnswer(x[1]))}
+  // 8 gather candidates
+  const cands=[];const cl=BRAIN.classify(q);if(cl.intent)th.push(`🧠 Neural network guess: “${cl.intent}” (${Math.round(cl.conf*100)}% sure).`);
+  const short=W.length<=4;const SOCIAL=/^(greet|bye|thanks|howareyou|joke|whoareyou|compliment|insult|help|game|music|food|bored|agree|disagree|feelgood|feelbad)$/;
+  const aboutMe=f.subj&&/^(you|nova)$/.test(f.subj.head);const isQ=f.type==='question'||f.type==='yesno';
+  if(cl.intent&&SOCIAL.test(cl.intent)&&(cl.evidence>0||cl.conf>.97&&short)&&(short||cl.conf>.9)&&(!isQ||/^(whoareyou|help|howareyou|joke)$/.test(cl.intent))&&!(f.time&&!short)){if(cl.intent==='insult'){cands.push({label:'snap back',tone:'blunt',strategy:'insult',rel:1.6,text:CFG.say('INSULT_TF')+' 😠'});cands.push({label:'stay kind',tone:'warm',strategy:'insult',rel:1.5,text:CFG.say(TF()?'INSULT_TF':'INSULT')});if(TF())trust(trust()-3)}
+   else cands.push({label:cl.intent,tone:cl.intent==='joke'?'funny':cl.intent==='help'?'helpful':/compliment|thanks|greet|feelbad/.test(cl.intent)?'warm':cl.intent==='feelgood'?'excited':'neutral',strategy:cl.intent,rel:1.8+cl.conf-(W.length>4?1.4:0),text:BRAIN.replyIntent(cl.intent)})}
+  // understanding-based candidates
+  const ent=UND.entity(f,CTX);if(ent&&ent.id!=='user')CTX.lastPerson=ent;if(f.obj)CTX.lastThing=f.obj.head;
+  const learnedFact=UND.learn(f,CTX);if(learnedFact)th.push(`💾 Learned: ${learnedFact}.`);
+  const rs=UND.restate(q);const third=ent&&ent.id!=='user';const pr=third?(/sister|mom|mother|grandma|aunt|girl/.test(ent.rel||'')?'she':/brother|dad|father|grandpa|uncle|boy/.test(ent.rel||'')?'he':'they'):'you';
+  const negEv=W.find(w=>UND.NEGEVENT.has(w));const posEv=W.find(w=>UND.POSEVENT.has(w));
+  const obj=f.obj?f.obj.text.replace(/\bmy\b/gi,'your'):null;const objPr=pr==='she'?'her':pr==='he'?'him':pr==='they'?'them':'you';const nm=ent&&ent.name?ent.name:null;
+  const pm=raw.match(/\bpretend (?:that )?(?:i'?m|i am|we'?re|you'?re) (?:a |an )?([a-z ]{2,20})/i);if(pm){cands.push({label:'play along',tone:'funny',strategy:'play',rel:4,text:CFG.say('PLAY',{play:pm[1],aplay:GEN.article(pm[1])})+(pm[1].includes('dragon')?' 🐉':'')})}
+  if(aboutMe&&!isQ){cands.push({label:'reply about me',tone:m<-.15?'warm':'curious',strategy:'aboutme',rel:2.4,text:m>.15?CFG.say('ABOUTME_POS'):m<-.15?CFG.say(TF()?'INSULT_TF':'INSULT'):CFG.say('ABOUTME_NEU')})}
+  else if((f.type==='statement'||f.type==='command')&&W.length>1){const thing=negEv||(f.obj&&f.obj.head)||'that';
+   if(sar.p>=.6)cands.push({label:'playful sarcasm',tone:'helpful',strategy:'sarcasm',rel:3.4,text:CFG.say('SARC',{thing})});
+   else if(sar.p>=.35)cands.push({label:'check for sarcasm',tone:'curious',strategy:'ask',rel:2.2,text:CFG.say('SARCASK',{thing:negEv||'it'})});
+   if(m<-.15&&sar.p<.6)cands.push({label:'cheer up with a joke',tone:'funny',strategy:'joke',rel:1.4,text:CFG.say('JOKEINTRO')+' '+pick(JOKES)});
+   const topic=f.obj?f.obj.head:null;if(topic&&LEX.POS.get(topic)?.has('noun')&&Math.abs(m)<=.15){const ch=LEX.isaChain(topic);if(ch.length>2)cands.push({label:'connect it to what I know',tone:'curious',strategy:'know',rel:1.8,text:CFG.finish(`${GEN.plural(topic)}! those are a kind of ${ch[1]}. what’s your favorite thing about ${GEN.plural(topic)}?`)})}}
+  if(f.type==='question'||f.type==='yesno'){const term=f.obj?f.obj.text:f.comp||(f.subj?f.subj.text:'');
+   if(f.wh&&/^(who|what)$/.test(f.wh)&&term&&!/^(you|your|i|it|this|that)$/i.test(term)){th.push(`🌐 I don’t know “${term}” offline. Trying Wikipedia…`);const w=await wiki(term.replace(/^(the|a|an)\s+/i,''));if(w)cands.push({label:'look it up',tone:'helpful',strategy:'inform',rel:3,text:`From Wikipedia: ${w}`});else th.push('🌐 Wikipedia didn’t help (offline, blocked or no page).')}
+   if(f.type==='yesno'&&third)cands.push({label:'admit I don’t know',tone:'curious',strategy:'honest',rel:1.6,text:`I don’t know yet! ${cap(f.text.replace(/\?$/,''))}? Tell me and I’ll remember.`.replace(/\bmy\b/gi,'your')});
+   if(f.wh==='who'&&term)cands.push({label:'be honest',tone:'helpful',strategy:'honest',rel:1.4,text:CFG.finish(`I don’t know who ${term.replace(/\b[a-z]/g,c=>c.toUpperCase())} is yet. `+CFG.expand('LOOKUP'))});
+   cands.push({label:'be honest',tone:'helpful',strategy:'honest',rel:1.3,text:CFG.say('UNKNOWNQ')})}
+  if(f.subj&&f.verb&&!aboutMe&&!isQ&&!pm&&sar.p<.6&&W.length>1){[['feel','share a feeling'],['ask','ask about it']].forEach(([fo,lab],i)=>{const g=GEN.reply(f,ent,m,{focus:fo});if(g.text)cands.push({label:lab,tone:m<-.15?(fo==='feel'?'warm':'curious'):m>.15?'excited':'curious',strategy:'gen-'+fo,rel:2.7-i*.15+Math.random()*.2,text:g.text+((learnedFact&&third)?' '+CFG.say('REMEMBER',{fact:learnedFact}):''),parts:g.used})})}
+  if(W.length===1&&!cands.some(c=>c.rel>=2.5)){const o=GEN.oneWord(raw);if(o)cands.push({label:'react to one word',tone:'curious',strategy:'oneword',rel:3.2,text:o})}
+  if(!cands.length){const noun=W.find(w=>w.length>2&&LEX.POS.has(w)&&LEX.POS.get(w).has('noun'));cands.push({label:'stay curious',tone:'curious',strategy:'fallback',rel:1,text:noun?CFG.say('ONE_NOUN',{W:cap(noun),w:noun,it:GEN.isPlural(noun)?'them':'it'}):CFG.say('UNCLEAR')})}
+  const best=choose(cands,m,th);if(best.parts)th.push(`🛠 Wrote this reply myself from parts: ${best.parts.join(' + ')}, using grammar rules for tense, pronouns and questions.`);th.push('✏️ Checked my reply’s spelling and grammar.');return done(best.text,{strategy:best.strategy})}
+ function impossibleReply(p,repeat,th){if(TF()){const b=trust();trust(b-15);th.push(`💔 True Feelings mode: calling it out. Trust ${b} → ${trust()}.`);return CFG.say('CALLOUT',{Why:cap(p.why)})+(repeat?' '+CFG.finish('I don’t like being tricked on purpose.'):'')+' 😐'}th.push('😆 Normal mode: laughing it off.');return CFG.say('LAUGHOFF',{why:p.why})}
+ return{run,CTX,trust}})();
+
 /* ================= SELF: Nova's self-knowledge & phone awareness ================= */
 const APPDESC={phone:'make pretend calls with a real keypad that plays dial tones',messages:'text with your contacts and with me',mail:'read and send emails',browser:'browse the web and search Wikipedia',camera:'take photos with your real camera and add filters',photos:'see your photos, sketches and memories, and set wallpapers',music:'play songs that are made live by a synthesizer',video:'make pretend video calls',weather:'check live weather and the 10-day forecast',clock:'world clocks, alarms, a stopwatch and timers',calc:'do math',notes:'write and save notes',reminders:'keep to-do lists',calendar:'add events to days',maps:'see real street maps and search places',contacts:'keep names, numbers and emails',settings:'change wallpaper, dark mode, brightness, sounds and more',compass:'find which way is north',measure:'a bubble level and an on-screen ruler',memos:'record your voice with the microphone',torch:'turn the screen into a flashlight',health:'see steps and heart rate',wallet:'see your Nova Coins and coin history',files:'browse files saved on the phone',magnifier:'zoom in with the camera to read tiny text',tips:'learn tricks for using the phone',home:'control pretend smart-home lights and gadgets',sketch:'draw pictures and save them to Photos',find:'find your devices on a radar',assistant:'talk to me, Nova!',shortcuts:'run one-tap routines like Movie Night',journal:'write daily journal entries with a mood',screentime:'see how long you use each app',stocks:'trade a pretend stock market with coins',translate:'translate words into other languages',books:'read short stories',radio:'listen to radio stations and Fun Facts FM',fitness:'start workouts with a timer',store:'download more apps and games',gamehub:'see high scores and achievements',lexicon:'look up words, spelling and emoji',crew:'a 3D space mystery game where you find the saboteur',g2048:'slide tiles to make 2048',snake:'classic snake game',flap:'tap to fly a rocket through asteroids',bricks:'break bricks with a bouncing ball',mines:'clear a minefield without exploding',memory:'flip cards to find matching pairs',piano:'play a piano keyboard',ttt:'play tic-tac-toe against a robot',dice:'roll dice',pet:'take care of a virtual blob pet'};
 const SELF=(()=>{
- const BORN=new Date(2026,11,3);const VERSION='Nova Brain 0.4';const CREATOR='Cooper';
+ const BORN=new Date(2026,11,3);const VERSION='Nova Brain 0.7';const CREATOR='Cooper';
  const ageDays=()=>Math.max(0,Math.floor((Date.now()-BORN)/864e5));
  const appName=a=>APPS[a]?APPS[a].name:a;
  const findApp=q=>{q=q.toLowerCase().replace(/\b(the|app|game|my)\b/g,'').trim();if(!q)return null;let best=null,bs=0;Object.values(APPS).forEach(a=>{const n=a.name.toLowerCase();let s=n===q?3:n.includes(q)||q.includes(n)?2:0;if(!s&&APPDESC[a.id]&&q.split(' ').every(w=>w.length>2&&APPDESC[a.id].includes(w)))s=1;if(s>bs){bs=s;best=a}});return best};
  const list=ids=>ids.map(appName).join(', ');
  function answer(q){const l=q.toLowerCase().trim().replace(/[?!.]+$/,'');let m;const inst=OS.installed;
   // identity
+  if(/^(i|we) (made|created|built|coded|programmed|designed|invented|own) you\b|^i'?m your (creator|maker|dad|mom|parent|developer|designer|owner)\b|^you were (made|created|built|designed) by me\b/.test(l)){const nm=(BRAIN.mem().name||'');if(nm.toLowerCase()==='cooper')return CFG.say('CREATOR_YES',{name:nm});if(!nm)return CFG.say('CREATOR_ASK');if(OS.setting('trueFeelings'))return CFG.finish(`that’s not true. Cooper designed me, and Claude wrote my code. 😐`);return CFG.say('CREATOR_DOUBT')}
   if(/(who|what) (made|created|built|programmed|coded|designed|invented) you|your (creator|maker|developer|inventor)s?|who are your (creators|parents|makers)/.test(l))return`I was created by ${CREATOR}, who designed me and decides what I become, together with Claude, an AI made by a company called Anthropic, who wrote my code. ${CREATOR}’s the boss of this project! 😄`;
   if(/^who(?:'s| is) cooper|^do you know cooper|^tell me about cooper/.test(l)){const me=BRAIN.mem().name;return`Cooper is my co-creator, the person who designed me and Nova OS.${me&&me.toLowerCase()==='cooper'?' And that’s you! 👋':''}`}
   if(/^(who|what)(?:'s| is) claude|^what is anthropic|^who is anthropic/.test(l))return'Claude is an AI assistant made by Anthropic. Claude helped Cooper build me by writing my code, but I’m not Claude. I’m a much smaller, separate AI that runs entirely inside this phone.';
